@@ -80,6 +80,23 @@ export async function lookupRecipient(email: string): Promise<Recipient> {
   };
 }
 
+export interface ShareCandidate {
+  userId: string;
+  email: string;
+  displayName: string | null;
+}
+
+/** Personas registradas con el cifrado activado, a las que se puede compartir. */
+export async function listShareCandidates(): Promise<ShareCandidate[]> {
+  const { data, error } = await getSupabase().rpc('list_share_candidates');
+  fail(error);
+  return ((data ?? []) as Array<{ user_id: string; email: string; display_name: string | null }>).map((r) => ({
+    userId: r.user_id,
+    email: r.email,
+    displayName: r.display_name,
+  }));
+}
+
 export async function listOutgoing(userId: string, profileId?: string): Promise<OutgoingShare[]> {
   const sb = getSupabase();
   let query = sb.from('profile_shares').select('*').eq('owner_id', userId).order('created_at', { ascending: false });

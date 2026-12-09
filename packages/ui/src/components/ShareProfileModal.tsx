@@ -7,16 +7,20 @@ import { createPortal } from 'react-dom';
 import {
   SHARE_DURATIONS,
   listOutgoing,
+  listShareCandidates,
   lookupRecipient,
   revokeShare,
   setShareDuration,
   shareProfile,
 } from '@xpm/sync';
-import type { OutgoingShare, Recipient, ShareDuration } from '@xpm/sync';
+import type { OutgoingShare, Recipient, ShareCandidate, ShareDuration } from '@xpm/sync';
+import { X } from 'reicon-react';
 import type { BrowserProfile } from '@xpm/core';
 import { SHARES_CHANGED_EVENT, useAuth } from '../auth/AuthContext';
 import { getPlatformAPI } from '../platform';
 import { durationOf, expiryLabel } from '../sharing/format';
+import './CreateProfileModal.css';
+import './CreatePasswordModal.css';
 import './Sharing.css';
 
 interface Props {
@@ -32,6 +36,8 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [candidates, setCandidates] = useState<ShareCandidate[]>([]);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [shares, setShares] = useState<OutgoingShare[]>([]);
   const [contents, setContents] = useState({ passwords: [] as string[], mails: [] as string[], pin: false });
 
@@ -51,6 +57,28 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
     window.addEventListener(SHARES_CHANGED_EVENT, loadShares);
     return () => window.removeEventListener(SHARES_CHANGED_EVENT, loadShares);
   }, [loadShares]);
+
+  useEffect(() => {
+    listShareCandidates().then(setCandidates).catch(() => setCandidates([]));
+  }, []);
+
+  const alreadyShared = useMemo(() => new Set(shares.map((sh) => sh.recipientEmail.toLowerCase())), [shares]);
+  const filteredCandidates = useMemo(() => {
+    const q = email.trim().toLowerCase();
+    return candidates.filter(
+      (c) =>
+        !alreadyShared.has(c.email.toLowerCase()) &&
+        (!q || c.email.toLowerCase().includes(q) || (c.displayName ?? '').toLowerCase().includes(q))
+    );
+  }, [candidates, email, alreadyShared]);
+
+  const pickCandidate = (c: ShareCandidate) => {
+    setEmail(c.email);
+    setDropdownOpen(false);
+    run(async () => {
+      setRecipient(await lookupRecipient(c.email));
+    });
+  };
 
   // Lo que viaja con el perfil: sus contraseñas, su PIN y sus correos vinculados
   useEffect(() => {
@@ -144,11 +172,12 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
       onDragOver={(e) => e.stopPropagation()}
       onDrop={(e) => e.stopPropagation()}
     >
-      <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
+      <div className="modal-content profile-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
         <div className="modal-header">
           <h2>Share “{profile.name}”</h2>
+          <button className="modal-close" onClick={onClose} disabled={busy} aria-label="Close"><X size={14} weight="Outline" /></button>
         </div>
-        <div className="modal-body">
+        <div className="modal-form">
           <p>
             The other person can open this profile and log in to it, but cannot edit it. Only you can change or stop
             sharing. Make sure you trust them: anyone who can log in can also see the credentials.
@@ -166,21 +195,36 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
 
           {!needsUnlock && (
             <>
-              <div className="setting-item" style={{ marginBottom: '0.75rem' }}>
-                <label>Share with (their RP Buddy email)</label>
+              <div className="pm-field-group" style={{ marginBottom: '0.75rem' }}>
+                <label className="pm-field-label">Share with</label>
                 <div className="share-inline">
-                  <input
-                    className="input-field"
-                    type="email"
-                    placeholder="friend@gmail.com"
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      setRecipient(null);
-                    }}
-                    onKeyDown={(e) => e.key === 'Enter' && email.trim() && !busy && handleLookup()}
-                    disabled={busy}
-                  />
+                  <div className="pm-profile-search-wrapper" style={{ flex: 1 }}>
+                    <input
+                      className="pm-input"
+                      type="text"
+                      placeholder="Search by name or email…"
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        setRecipient(null);
+                        setDropdownOpen(true);
+                      }}
+                      onClick={() => setDropdownOpen(true)}
+                      onBlur={() => setTimeout(() => setDropdownOpen(false), 150)}
+                      onKeyDown={(e) => e.key === 'Enter' && email.trim() && !busy && handleLookup()}
+                      disabled={busy}
+                    />
+                    {dropdownOpen && filteredCandidates.length > 0 && (
+                      <div className="pm-profile-dropdown">
+                        {filteredCandidates.slice(0, 8).map((c) => (
+                          <button key={c.userId} type="button" className="pm-profile-option share-candidate" onClick={() => pickCandidate(c)}>
+                            <span>{c.displayName || c.email}</span>
+                            {c.displayName && <span className="share-candidate-email">{c.email}</span>}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                   <button className="share-btn" onClick={handleLookup} disabled={busy || !email.trim()}>
                     Find
                   </button>
@@ -268,9 +312,9 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
               Stopping removes their access to the profile. If they already saw a password, change it on X to be sure.
             </p>
           )}
-        </div>
-        <div className="modal-footer">
-          <button className="btn-secondary" onClick={onClose} disabled={busy}>Close</button>
+          <div className="modal-actions">
+            <button className="btn-secondary" onClick={onClose} disabled={busy}>Close</button>
+          </div>
         </div>
       </div>
     </div>,

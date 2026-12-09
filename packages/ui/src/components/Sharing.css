@@ -160,3 +160,13 @@
   border: 2px solid var(--bg-secondary);
   border-radius: 50%;
 }
+
+.share-candidate {
+  justify-content: space-between;
+}
+
+.share-candidate-email {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  opacity: 0.8;
+}
