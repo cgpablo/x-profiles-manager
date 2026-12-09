@@ -90,3 +90,79 @@
   font-style: italic;
   color: var(--text-secondary);
 }
+
+.soe-label-group {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.soe-url {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.soe-actions {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.soe-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.soe-icon-btn:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.soe-icon-danger:hover {
+  border-color: var(--danger);
+  color: var(--danger-text);
+}
+
+.soe-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 520px;
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.soe-form h4 {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.soe-form-error {
+  margin: 0;
+  color: var(--danger-text);
+  font-size: 0.82rem;
+}
+
+.soe-form-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.soe-add {
+  margin-top: 0.75rem;
+}

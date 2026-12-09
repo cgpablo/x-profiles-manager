@@ -6,12 +6,14 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { getSidebarLinks } from '@xpm/core';
 import type {
   AppSettings,
   BrowserProfile,
   FCCharacterInfo,
   PostDraft,
   ProfileFolder,
+  SidebarLink,
   SyncRemoteChanges,
   SyncSnapshot,
   SyncedProfile,
@@ -19,7 +21,7 @@ import type {
 import { hash, stableStringify } from './hash';
 import { keyedHash, openSecret, sealSecret } from '../crypto';
 
-export type KindKey = 'folders' | 'passwords' | 'mails' | 'profiles' | 'drafts' | 'userSettings' | 'deviceSettings';
+export type KindKey = 'folders' | 'passwords' | 'mails' | 'profiles' | 'drafts' | 'sidebarLinks' | 'userSettings' | 'deviceSettings';
 export type Row = Record<string, any>;
 
 export interface Item {
@@ -47,6 +49,13 @@ export interface Kind {
   pk: string;
   /** Si se borra con `deleted_at`. Los ajustes no se borran nunca */
   softDelete: boolean;
+  /** Columnas de la clave primaria cuando no basta `pk` (p. ej. el id solo es único por usuario) */
+  onConflict?: string;
+  /**
+   * En la primera sincronización de un dispositivo, lo que ya haya en la nube gana a lo local. Para entidades que
+   * un dispositivo nuevo inventa por defecto (p. ej. el enlace de Freedcamp): no deben pisar lo que el usuario cambió.
+   */
+  remoteWinsFirst?: boolean;
   /** Entidad única por cuenta o dispositivo: la primera vez gana lo que ya haya en la nube */
   singleton: boolean;
   /** Restringe las filas que se descargan (los ajustes de dispositivo solo traen los de este dispositivo) */
@@ -265,6 +274,29 @@ const profilesKind = (withPin: boolean): Kind => ({
   },
 });
 
+// ───────────────────────── Enlaces de la barra lateral ─────────────────────────
+
+const sidebarLinksKind: Kind = {
+  key: 'sidebarLinks',
+  table: 'user_sidebar_links',
+  pk: 'id',
+  // El id de un enlace ('freedcamp') solo es único por usuario
+  onConflict: 'user_id,id',
+  remoteWinsFirst: true,
+  softDelete: true,
+  singleton: false,
+  fromSnapshot: (snapshot) =>
+    getSidebarLinks(snapshot.settings.platformPreferences).map((l) =>
+      item(l.id, { id: l.id, label: l.label, url: l.url, visible: !!l.visible })
+    ),
+  fromRemote: (r) => item(r.id, { id: r.id, label: r.label, url: r.url, visible: !!r.visible }),
+  addToChanges(changes, upserts, removeIds) {
+    const target = (changes.sidebarLinks ??= { upsert: [], removeIds: [] });
+    target.upsert.push(...upserts.map((i): SidebarLink => ({ id: i.id, label: i.row.label, url: i.row.url, visible: i.row.visible })));
+    target.removeIds.push(...removeIds);
+  },
+};
+
 // ───────────────────────── Ajustes de la cuenta ─────────────────────────
 
 const userSettings: Kind = {
@@ -286,7 +318,6 @@ const userSettings: Kind = {
           show_password_manager: !!pp.showPasswordManager,
           show_mail_manager: !!pp.showMailManager,
           show_character_hub: !!pp.showCharacterHub,
-          show_freedcamp: !!pp.showFreedcamp,
           show_dashboard: pp.showDashboard ?? true,
           show_post_helper: pp.showPostHelper ?? true,
           show_directory: !!pp.showDirectory,
@@ -308,7 +339,6 @@ const userSettings: Kind = {
         show_password_manager: !!r.show_password_manager,
         show_mail_manager: !!r.show_mail_manager,
         show_character_hub: !!r.show_character_hub,
-        show_freedcamp: !!r.show_freedcamp,
         show_dashboard: !!r.show_dashboard,
         show_post_helper: !!r.show_post_helper,
         show_directory: !!r.show_directory,
@@ -331,7 +361,6 @@ const userSettings: Kind = {
         showPasswordManager: r.show_password_manager,
         showMailManager: r.show_mail_manager,
         showCharacterHub: r.show_character_hub,
-        showFreedcamp: r.show_freedcamp,
         showDashboard: r.show_dashboard,
         showPostHelper: r.show_post_helper,
         showDirectory: r.show_directory,
@@ -636,6 +665,7 @@ export function buildKinds(dek: Uint8Array | null): Kind[] {
     ...(dek ? [secretKind(dek, 'pw'), secretKind(dek, 'mail')] : []),
     profilesKind(!!dek),
     draftsKind,
+    sidebarLinksKind,
     userSettings,
     deviceSettings,
   ];

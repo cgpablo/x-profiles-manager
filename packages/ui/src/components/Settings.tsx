@@ -16,6 +16,7 @@ import EncryptionSection from './EncryptionSection';
 import SharingSection from './SharingSection';
 import { useAuth } from '../auth/AuthContext';
 import SidebarOrderEditor, { SIDEBAR_VISIBILITY_KEYS } from './SidebarOrderEditor';
+import { getSidebarLinks } from '@xpm/core';
 import { normalizeSidebarOrder } from '../sidebarLayout';
 import ProfileModal from './ProfileModal';
 import CreateFolderModal from './CreateFolderModal';
@@ -858,18 +859,21 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
           <div className="settings-section">
              <h3>Sidebar Configuration</h3>
              <p className="section-description">
-               Drag the items to reorder them and tick the ones you want to show.
+               Drag the items to reorder them and tick the ones you want to show. Add links to any web page (like Freedcamp) and edit their address at any time.
                Items above Folders appear at the top of the sidebar, the rest at the bottom. Changes apply when you save.
              </p>
              <SidebarOrderEditor
-               order={normalizeSidebarOrder(settings.platformPreferences?.sidebarOrder)}
+               order={normalizeSidebarOrder(
+                 settings.platformPreferences?.sidebarOrder,
+                 getSidebarLinks(settings.platformPreferences).map((l) => l.id)
+               )}
+               links={getSidebarLinks(settings.platformPreferences)}
                visibility={{
                  dashboard: settings.platformPreferences?.showDashboard ?? true,
                  'post-helper': settings.platformPreferences?.showPostHelper ?? true,
                  'password-manager': settings.platformPreferences?.showPasswordManager ?? false,
                  'mail-manager': settings.platformPreferences?.showMailManager ?? false,
                  'character-hub': settings.platformPreferences?.showCharacterHub ?? false,
-                 freedcamp: settings.platformPreferences?.showFreedcamp ?? false,
                }}
                onOrderChange={(sidebarOrder) =>
                  setSettings({ ...settings, platformPreferences: { ...settings.platformPreferences, sidebarOrder } })
@@ -879,6 +883,9 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                  if (!key) return;
                  setSettings({ ...settings, platformPreferences: { ...settings.platformPreferences, [key]: visible } });
                }}
+               onLinksChange={(sidebarLinks, sidebarOrder) =>
+                 setSettings({ ...settings, platformPreferences: { ...settings.platformPreferences, sidebarLinks, sidebarOrder } })
+               }
              />
            </div>
 

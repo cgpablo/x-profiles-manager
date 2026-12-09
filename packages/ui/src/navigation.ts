@@ -1,4 +1,5 @@
 import { createContext } from 'react';
+import type { SidebarLink } from '@xpm/core';
 import { DEFAULT_SIDEBAR_ORDER, type SidebarItemId } from './sidebarLayout';
 
 /** Navegación disponible para cualquier componente sin pasarla por props (p. ej. el Sidebar). */
@@ -12,9 +13,12 @@ export const NavigationContext = createContext<NavigationContextValue>({ goToPos
 export interface SidebarLayoutContextValue {
   order: SidebarItemId[];
   showPostHelper: boolean;
+  /** Enlaces de la barra lateral (los ocultos también vienen: se filtran al pintar) */
+  links: SidebarLink[];
 }
 
 export const SidebarLayoutContext = createContext<SidebarLayoutContextValue>({
   order: DEFAULT_SIDEBAR_ORDER,
   showPostHelper: true,
+  links: [],
 });

@@ -2,7 +2,7 @@
  * Contrato entre el motor de sincronización (que habla con Supabase) y los datos locales de cada plataforma.
  */
 
-import { AppSettings, BrowserProfile, PostDraft, ProfileFolder, SharedFrom } from './index';
+import { AppSettings, BrowserProfile, PostDraft, ProfileFolder, SharedFrom, SidebarLink } from './index';
 
 /** Contraseña con su valor en claro. Solo cruza entre el core y el motor de sincronización, que la cifra antes de subirla. */
 export interface SyncedPassword {
@@ -84,6 +84,7 @@ export interface SyncRemoteChanges {
   folders: { upsert: ProfileFolder[]; removeIds: string[] };
   profiles: { upsert: SyncedProfile[]; removeIds: string[] };
   drafts?: { upsert: PostDraft[]; removeIds: string[] };
+  sidebarLinks?: { upsert: SidebarLink[]; removeIds: string[] };
   passwords?: { upsert: SyncedPassword[]; removeIds: string[] };
   mails?: { upsert: SyncedMail[]; removeIds: string[] };
   /** Solo los ajustes que vienen de la nube: se mezclan con los locales, sin pisar el resto. */

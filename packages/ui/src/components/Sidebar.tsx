@@ -9,7 +9,7 @@ import SidebarFolders from './SidebarFolders';
 import SidebarPasswordManager from './SidebarPasswordManager';
 import SidebarMailManager from './SidebarMailManager';
 import SidebarCharacterHub from './SidebarCharacterHub';
-import SidebarFreedcamp from './SidebarFreedcamp';
+import SidebarLinkItem from './SidebarLinkItem';
 import SidebarSettings from './SidebarSettings';
 import SidebarPostHelper from './SidebarPostHelper';
 import { NavigationContext, SidebarLayoutContext } from '../navigation';
@@ -95,7 +95,7 @@ export default function Sidebar({
   onToggleStar,
 }: SidebarProps) {
   const { goToPostHelper } = useContext(NavigationContext);
-  const { order, showPostHelper } = useContext(SidebarLayoutContext);
+  const { order, showPostHelper, links } = useContext(SidebarLayoutContext);
   const { visibleLabels } = useContext(ProfileLabelFilterContext);
 
   // Los perfiles con una etiqueta oculta no aparecen en la barra lateral; los contadores se recalculan sin ellos
@@ -117,12 +117,13 @@ export default function Sidebar({
         return showMailManager ? <SidebarMailManager key={id} onNavigate={onGoToMailManager} /> : null;
       case 'character-hub':
         return showCharacterHub ? <SidebarCharacterHub key={id} onNavigate={onGoToCharacterHub} /> : null;
-      case 'freedcamp':
-        return showFreedcamp ? <SidebarFreedcamp key={id} onNavigate={onGoToFreedcamp} /> : null;
       case 'settings':
         return <SidebarSettings key={id} onOpenSettings={onOpenSettings} />;
-      default:
-        return null;
+      default: {
+        // Cualquier otro id es un enlace del usuario
+        const link = links.find((l) => l.id === id);
+        return link && link.visible ? <SidebarLinkItem key={id} link={link} /> : null;
+      }
     }
   };
 

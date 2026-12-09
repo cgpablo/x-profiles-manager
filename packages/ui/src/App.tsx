@@ -8,7 +8,8 @@ import { DATA_SYNCED_EVENT } from './auth/AuthContext';
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { getPlatformAPI } from './platform';
 import { Star, SearchNormal, X, Undo, Floppy, Check, Eye, ChevronDown } from 'reicon-react';
-import type { BrowserProfile, ProfileFolder } from '@xpm/core';
+import { getSidebarLinks } from '@xpm/core';
+import type { BrowserProfile, ProfileFolder, SidebarLink } from '@xpm/core';
 import { usePlatformAPI, useCapabilities } from './hooks/usePlatformAPI';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import KeyboardDismissButton from './components/KeyboardDismissButton';
@@ -142,6 +143,7 @@ function App() {
     setVisibleLabelsState(labels);
   };
   const [sidebarOrder, setSidebarOrder] = useState<SidebarItemId[]>(DEFAULT_SIDEBAR_ORDER);
+  const [sidebarLinks, setSidebarLinks] = useState<SidebarLink[]>([]);
   const [showDirectory, setShowDirectory] = useState(false);
   // Track which folders have been auto-expanded to avoid repeatedly expanding after manual collapse
   const autoExpandedFoldersRef = useRef<Set<string>>(new Set());
@@ -241,7 +243,9 @@ function App() {
       setShowCharacterHub(result.platformPreferences?.showCharacterHub ?? false);
       setShowFreedcamp(result.platformPreferences?.showFreedcamp ?? false);
       setShowPostHelper(result.platformPreferences?.showPostHelper ?? true);
-      setSidebarOrder(normalizeSidebarOrder(result.platformPreferences?.sidebarOrder));
+      const links = getSidebarLinks(result.platformPreferences);
+      setSidebarLinks(links);
+      setSidebarOrder(normalizeSidebarOrder(result.platformPreferences?.sidebarOrder, links.map((l) => l.id)));
       const dashboardVisible = result.platformPreferences?.showDashboard ?? true;
       setShowDashboard(dashboardVisible);
       setShowDirectory(result.platformPreferences?.developerMode && result.platformPreferences?.showDirectory ? true : false);
@@ -464,7 +468,7 @@ function App() {
 
   return (
     <NavigationContext.Provider value={{ goToPostHelper: () => setView('post-helper') }}>
-    <SidebarLayoutContext.Provider value={{ order: sidebarOrder, showPostHelper }}>
+    <SidebarLayoutContext.Provider value={{ order: sidebarOrder, showPostHelper, links: sidebarLinks }}>
     <ProfileLabelFilterContext.Provider value={{ visibleLabels, setVisibleLabels }}>
      <div className={`app${narrow ? ' app-narrow' : ''}${!narrow && sidebarCollapsed ? ' sidebar-collapsed' : ''}${narrow && drawerOpen ? ' drawer-open' : ''}`}>
        {platformAPI.capabilities.browserView && <KeyboardDismissButton />}

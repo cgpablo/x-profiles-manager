@@ -31,6 +31,7 @@ import { PasswordService } from './passwordService';
 import { PasswordSummary, PostImage } from './types/platform';
 import { MailService } from './mailService';
 import { DraftService } from './draftService';
+import { getSidebarLinks } from './sidebarLinks';
 import { SharedSet, SyncRemoteChanges, SyncSnapshot, SyncSnapshotOptions } from './types/sync';
 import { BackupService } from './backupService';
 
@@ -455,6 +456,15 @@ export function createBackend(data: DataServices, launcher: BrowserLauncher, dep
         }
 
         if (changes.drafts) data.drafts.applyRemote(changes.drafts.upsert, changes.drafts.removeIds);
+
+        // Enlaces de la barra lateral
+        if (changes.sidebarLinks) {
+          const prefs = data.settings.get().platformPreferences;
+          const byId = new Map(getSidebarLinks(prefs).map((l) => [l.id, l]));
+          changes.sidebarLinks.removeIds.forEach((id) => byId.delete(id));
+          changes.sidebarLinks.upsert.forEach((l) => byId.set(l.id, l));
+          data.settings.update({ platformPreferences: { ...prefs, sidebarLinks: [...byId.values()] } });
+        }
 
         // Contraseñas y correos (ya descifrados por el motor de sincronización)
         if (changes.passwords) data.passwords.applyRemote(changes.passwords.upsert, changes.passwords.removeIds);

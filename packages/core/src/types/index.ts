@@ -114,6 +114,16 @@ export type BrowserEngine = 'chromium' | 'gecko';
 
 export type ThemePreference = 'system' | 'light' | 'dark' | 'dim';
 
+/** Elemento de la barra lateral que abre una dirección web (p. ej. Freedcamp). */
+export interface SidebarLink {
+  /** Identificador estable. Es también la clave del elemento en el orden de la barra lateral */
+  id: string;
+  label: string;
+  /** Solo http o https */
+  url: string;
+  visible: boolean;
+}
+
 export interface AppSettings {
   browserEngine: BrowserEngine;
   chromePath: string;
@@ -136,7 +146,8 @@ export interface AppSettings {
     showPasswordManager?: boolean; // Show Password Manager in sidebar
     showMailManager?: boolean; // Show Mail Manager in sidebar
     showCharacterHub?: boolean; // Show Character Hub in sidebar
-    showFreedcamp?: boolean; // Show Freedcamp in sidebar
+    showFreedcamp?: boolean; // Antiguo interruptor de Freedcamp: ahora es un enlace más (sidebarLinks). Solo se lee para migrar
+    sidebarLinks?: SidebarLink[]; // Enlaces de la barra lateral. Sin definir = los de por defecto (Freedcamp)
     showDashboard?: boolean; // Show Dashboard button in sidebar (default true)
     showPostHelper?: boolean; // Show Post Helper in sidebar (default true)
     sidebarOrder?: string[]; // Order of the sidebar items (see ui/src/sidebarLayout.ts)

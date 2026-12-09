@@ -90,6 +90,7 @@ const REALTIME_TABLES = [
   'user_sidebar_items',
   'device_settings',
   'post_drafts',
+  'user_sidebar_links',
   'passwords',
   'mails',
   'profile_passwords',
@@ -538,6 +539,8 @@ export class SyncEngine {
       // Un ajuste único que nunca se ha sincronizado desde aquí: si la nube ya tiene valores propios
       // (la fila se ha modificado desde que se creó), esos mandan. Si es la fila por defecto, manda lo local.
       if (kind.singleton && !known && pending && row.updated_at !== row.created_at) pending = undefined;
+      // Una entidad inventada por defecto en este dispositivo no pisa lo que ya hay en la nube
+      if (kind.remoteWinsFirst && !known && pending) pending = undefined;
 
       if (pending && pending.ts >= remoteTs) continue;
       delete st.pending[id];
@@ -611,7 +614,7 @@ export class SyncEngine {
           ...(kind.softDelete ? { deleted_at: null } : {}),
         });
       }
-      const { data, error } = await this.sb.from(kind.table).upsert(rows, { onConflict: kind.pk }).select(kind.pk);
+      const { data, error } = await this.sb.from(kind.table).upsert(rows, { onConflict: kind.onConflict ?? kind.pk }).select(kind.pk);
       if (error) throw new Error(error.message);
       const accepted = new Set((data ?? []).map((r) => (r as unknown as Row)[kind.pk] as string));
 
@@ -637,6 +640,7 @@ export class SyncEngine {
       const { data, error } = await this.sb
         .from(kind.table)
         .update({ deleted_at: isoOf(p.ts), client_updated_at: isoOf(p.ts) })
+        .eq('user_id', this.ctx.userId)
         .eq(kind.pk, id)
         .select(kind.pk);
       if (error) throw new Error(error.message);
@@ -664,7 +668,7 @@ export class SyncEngine {
   private async pushChildren(jobs: ChildJob[]): Promise<void> {
     for (const { kind, item, ts } of jobs) {
       await kind.replaceChildren!(this.sb, this.ctx, item);
-      const touched = await this.sb.from(kind.table).update({ client_updated_at: isoOf(ts) }).eq(kind.pk, item.id);
+      const touched = await this.sb.from(kind.table).update({ client_updated_at: isoOf(ts) }).eq('user_id', this.ctx.userId).eq(kind.pk, item.id);
       if (touched.error) throw new Error(touched.error.message);
       const known = this.state[kind.key].base[item.id];
       if (known) known.c = item.c;
