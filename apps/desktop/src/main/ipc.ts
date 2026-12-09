@@ -145,6 +145,14 @@ export function setupIpcHandlers(): void {
     .then((settings) => applyNativeTheme(settings.theme))
     .catch(() => {});
 
+  // ====== SYNC HANDLERS ======
+
+  handle('sync:getSnapshot', () => backend.sync.getSnapshot());
+  handle('sync:applyRemote', async (changes) => {
+    await backend.sync.applyRemote(changes);
+    if (changes?.settings && 'theme' in changes.settings) applyNativeTheme(changes.settings.theme);
+  });
+
   // ====== FOLDER HANDLERS ======
 
   handle('folders:getAll', () => backend.folders.getAll());

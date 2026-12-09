@@ -11,6 +11,7 @@ import { usePlatformAPI, useCapabilities } from '../hooks/usePlatformAPI';
 import Sidebar from './Sidebar';
 import InterfaceSizeSetting from './InterfaceSizeSetting';
 import AccountSection from './AccountSection';
+import { useAuth } from '../auth/AuthContext';
 import SidebarOrderEditor, { SIDEBAR_VISIBILITY_KEYS } from './SidebarOrderEditor';
 import { normalizeSidebarOrder } from '../sidebarLayout';
 import ProfileModal from './ProfileModal';
@@ -43,6 +44,7 @@ interface SettingsProps {
 }
 
 export default function Settings({ folders, profiles, selectedFolderId, onSelectFolder, onSettingsChange, expandedFolders, onToggleFolder, expandedOthers, onToggleOthers, onGoToDashboard, onGoToFolders, onGoToCharacterHub, onGoToFreedcamp, onGoToPasswordManager, onGoToMailManager, activeStatuses = new Map(), onSettingsSaved, onBackupStart, onBackupSuccess, onBackupError }: SettingsProps) {
+  const { user } = useAuth();
   const platformAPI = usePlatformAPI();
   const caps = useCapabilities();
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -1009,6 +1011,11 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                   <li>All folders</li>
                   <li>All app settings</li>
                 </ul>
+                {user && (
+                  <p className="warning">
+                    You are signed in: this will also delete them from your account and from your other devices.
+                  </p>
+                )}
                 <p className="warning">
                   <strong>This action cannot be undone.</strong>
                 </p>

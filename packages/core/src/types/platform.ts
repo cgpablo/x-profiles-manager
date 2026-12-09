@@ -15,6 +15,7 @@ import {
   BackupInspection,
   BackupRestoreResult,
 } from './index';
+import type { SyncRemoteChanges, SyncSnapshot } from './sync';
 
 export type PlatformId = 'darwin' | 'win32' | 'linux' | 'android';
 
@@ -148,6 +149,12 @@ export interface PlatformAPI {
   shell: {
     openExternal: (url: string) => Promise<boolean>;
     openPath: (filePath: string) => Promise<boolean>;
+  };
+
+  /** Acceso de bajo nivel a los datos locales para el motor de sincronización con la nube. */
+  sync: {
+    getSnapshot: () => Promise<SyncSnapshot>;
+    applyRemote: (changes: SyncRemoteChanges) => Promise<void>;
   };
 
   /**

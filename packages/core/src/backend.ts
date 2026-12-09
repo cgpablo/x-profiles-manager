@@ -28,6 +28,7 @@ import { FolderService } from './folderService';
 import { PasswordService } from './passwordService';
 import { PasswordSummary, PostImage } from './types/platform';
 import { MailService } from './mailService';
+import { SyncRemoteChanges, SyncSnapshot } from './types/sync';
 import { BackupService } from './backupService';
 
 export interface DataServices {
@@ -95,6 +96,10 @@ export interface Backend {
   };
   system: {
     clearAllData(): Promise<boolean>;
+  };
+  sync: {
+    getSnapshot(): Promise<SyncSnapshot>;
+    applyRemote(changes: SyncRemoteChanges): Promise<void>;
   };
   icons: {
     backup(filePath: string): Promise<string>;
@@ -341,6 +346,69 @@ export function createBackend(data: DataServices, launcher: BrowserLauncher, dep
       },
       async update(updates) {
         return data.settings.update(updates);
+      },
+    },
+
+    sync: {
+      async getSnapshot() {
+        return {
+          folders: data.folders.getAll(),
+          profiles: data.profiles.getAll(),
+          settings: data.settings.get(),
+        };
+      },
+
+      async applyRemote(changes) {
+        // Carpetas
+        const { upsert: folderUpserts, removeIds: folderRemovals } = changes.folders;
+        if (folderUpserts.length > 0 || folderRemovals.length > 0) {
+          const byId = new Map(data.folders.getAll().map((f) => [f.id, f]));
+          folderRemovals.forEach((id) => byId.delete(id));
+          folderUpserts.forEach((f) => byId.set(f.id, f));
+          data.folders.saveAll([...byId.values()].sort((a, b) => a.order - b.order));
+        }
+
+        // Perfiles: se cierran los que se van a renombrar o a quitar, porque su carpeta de datos puede moverse
+        const { upsert: profileUpserts, removeIds: profileRemovals } = changes.profiles;
+        if (profileUpserts.length > 0 || profileRemovals.length > 0) {
+          const existing = new Map(data.profiles.getAll().map((p) => [p.id, p]));
+          profileRemovals.forEach((id) => launcher.close(id));
+          profileUpserts.forEach((p) => {
+            const current = existing.get(p.id);
+            if (current && current.name !== p.name) launcher.close(p.id);
+          });
+          const result = data.profiles.applyRemote(profileUpserts, profileRemovals);
+          result.removed.forEach((id) => launcher.profileDeleted?.(id));
+          result.saved.forEach((p) => launcher.profileSaved?.(p));
+        }
+
+        // Un perfil no puede apuntar a una carpeta que ya no existe
+        const validFolders = new Set(data.folders.getAll().map((f) => f.id));
+        const profiles = data.profiles.getAll();
+        if (profiles.some((p) => p.folderId && !validFolders.has(p.folderId))) {
+          data.profiles.saveAll(profiles.map((p) => (p.folderId && !validFolders.has(p.folderId) ? { ...p, folderId: undefined } : p)));
+        }
+
+        // Ajustes: se mezclan con los locales (también las preferencias anidadas)
+        if (changes.settings) {
+          const current = data.settings.get();
+          const { platformPreferences, ...rest } = changes.settings;
+          data.settings.update({
+            ...rest,
+            ...(platformPreferences
+              ? {
+                  platformPreferences: {
+                    ...current.platformPreferences,
+                    ...platformPreferences,
+                    extensionsConfig: {
+                      ...current.platformPreferences?.extensionsConfig,
+                      ...platformPreferences.extensionsConfig,
+                    },
+                  },
+                }
+              : {}),
+          });
+        }
       },
     },
 

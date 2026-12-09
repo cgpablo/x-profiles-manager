@@ -1,4 +1,5 @@
 import { BrowserProfile } from './types';
+import { SyncedProfile } from './types/sync';
 import { CoreDeps } from './ports';
 import { SettingsService } from './settingsService';
 
@@ -142,6 +143,49 @@ export class ProfileService {
     }
 
     return true;
+  }
+
+  /**
+   * Aplica perfiles que vienen de la nube sin tocar lo que es propio de este dispositivo (ruta de datos,
+   * sesión de X, extensiones...). Un perfil nuevo estrena su carpeta de datos en este dispositivo.
+   * Un perfil borrado en la nube se quita de la lista, pero su carpeta de datos se conserva.
+   */
+  applyRemote(
+    upserts: SyncedProfile[],
+    removeIds: string[]
+  ): { saved: BrowserProfile[]; removed: string[]; renamed: string[] } {
+    const byId = new Map(this.getAll().map((p) => [p.id, p]));
+    const saved: BrowserProfile[] = [];
+    const renamed: string[] = [];
+    const removed = removeIds.filter((id) => byId.delete(id));
+
+    for (const remote of upserts) {
+      const current = byId.get(remote.id);
+      let dataDir = current?.dataDir ?? this.defaultDataDir(remote.name);
+
+      if (current && remote.name !== current.name) {
+        const target = this.defaultDataDir(remote.name);
+        // Si la carpeta de destino ya existe se conserva la actual: el nombre cambia, los datos no se pierden
+        if (target !== current.dataDir && !this.deps.profileData.exists(target)) {
+          if (this.deps.profileData.exists(current.dataDir)) this.deps.profileData.rename(current.dataDir, target);
+          dataDir = target;
+          renamed.push(remote.id);
+        }
+      }
+
+      const merged: BrowserProfile = {
+        isActive: false,
+        ...current,
+        ...remote,
+        dataDir,
+      };
+      if (!this.deps.profileData.exists(dataDir)) this.deps.profileData.ensure(dataDir);
+      byId.set(remote.id, merged);
+      saved.push(merged);
+    }
+
+    this.saveAll([...byId.values()]);
+    return { saved, removed, renamed };
   }
 
   saveAll(profiles: BrowserProfile[]): void {

@@ -3,6 +3,7 @@
  */
 
 import AccountMenu from './components/AccountMenu';
+import { DATA_SYNCED_EVENT } from './auth/AuthContext';
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { getPlatformAPI } from './platform';
 import { Star, SearchNormal, X, Undo, Floppy, Check, Eye, ChevronDown } from 'reicon-react';
@@ -148,6 +149,17 @@ function App() {
     loadProfiles();
     loadFolders();
     loadSidebarSettings(true);
+   }, []);
+
+   // La sincronización con la nube ha cambiado datos locales: se recargan perfiles, carpetas y ajustes
+   useEffect(() => {
+     const reload = () => {
+       loadProfiles();
+       loadFolders();
+       loadSidebarSettings();
+     };
+     window.addEventListener(DATA_SYNCED_EVENT, reload);
+     return () => window.removeEventListener(DATA_SYNCED_EVENT, reload);
    }, []);
 
    // Poll for active profile status (enriches profiles[].isActive every 2s)

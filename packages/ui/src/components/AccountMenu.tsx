@@ -3,9 +3,22 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import type { SyncStatus } from '@xpm/sync';
 import { useAuth } from '../auth/AuthContext';
 import type { AccountUser } from '../auth/AuthContext';
 import './AccountMenu.css';
+
+function describeSync(status: SyncStatus | null): string {
+  if (!status) return '';
+  if (status.state === 'syncing') return 'Syncing…';
+  if (status.state === 'offline') return 'Offline: changes will sync when you reconnect';
+  if (status.state === 'error') return `Sync error: ${status.message}`;
+  if (!status.lastSyncedAt) return 'Not synced yet';
+  const seconds = Math.max(0, Math.round((Date.now() - status.lastSyncedAt) / 1000));
+  if (seconds < 60) return 'Synced just now';
+  const minutes = Math.round(seconds / 60);
+  return minutes < 60 ? `Synced ${minutes} min ago` : `Synced ${Math.round(minutes / 60)} h ago`;
+}
 
 function Avatar({ user, large }: { user: AccountUser; large?: boolean }) {
   const [failed, setFailed] = useState(false);
@@ -22,7 +35,7 @@ function Avatar({ user, large }: { user: AccountUser; large?: boolean }) {
 }
 
 export default function AccountMenu() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, syncStatus, syncNow } = useAuth();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,6 +93,17 @@ export default function AccountMenu() {
               {user.name && <span className="account-popover-name">{user.name}</span>}
               <span className="account-popover-email">{user.email}</span>
             </div>
+          </div>
+          <div className={`account-popover-sync${syncStatus?.state === 'error' ? ' account-popover-sync-error' : ''}`}>
+            <span>{describeSync(syncStatus)}</span>
+            <button
+              type="button"
+              className="account-popover-sync-btn"
+              onClick={() => void syncNow()}
+              disabled={syncStatus?.state === 'syncing'}
+            >
+              Sync now
+            </button>
           </div>
           <button type="button" role="menuitem" className="account-popover-signout" onClick={handleSignOut} disabled={busy}>
             {busy ? 'Signing out…' : 'Sign out'}

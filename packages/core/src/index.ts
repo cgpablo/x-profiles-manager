@@ -1,5 +1,6 @@
 export * from './types';
 export * from './types/platform';
+export * from './types/sync';
 export * from './ports';
 export * from './errors';
 export * from './backend';

@@ -160,6 +160,11 @@ export function createMobilePlatformApi(backend: Backend, files: MobileFiles): P
       deleteAll: () => call(() => backend.icons.deleteAll()),
     },
 
+    sync: {
+      getSnapshot: () => call(() => backend.sync.getSnapshot()),
+      applyRemote: (changes) => call(() => backend.sync.applyRemote(changes)),
+    },
+
     auth: createMobileAuth(),
 
     shell: {

@@ -1,13 +1,13 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getSession,
   isSyncConfigured,
   onAuthChange,
-  registerDevice,
   signInWithGoogle,
   signOut as signOutOfAccount,
+  SyncEngine,
 } from '@xpm/sync';
-import type { DevicePlatform } from '@xpm/sync';
+import type { DevicePlatform, SyncStatus } from '@xpm/sync';
 import { getPlatformAPI } from '../platform';
 import LoginScreen from '../components/LoginScreen';
 
@@ -24,14 +24,22 @@ interface AuthContextValue {
   /** Mientras se recupera la sesión guardada al arrancar. */
   loading: boolean;
   user: AccountUser | null;
+  /** Estado de la sincronización con la nube (solo con sesión iniciada) */
+  syncStatus: SyncStatus | null;
+  syncNow: () => Promise<void>;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
 }
+
+/** La sincronización ha cambiado datos locales: las pantallas que los muestran deben recargarse. */
+export const DATA_SYNCED_EVENT = 'rpbuddy:data-synced';
 
 const AuthContext = createContext<AuthContextValue>({
   configured: false,
   loading: false,
   user: null,
+  syncStatus: null,
+  syncNow: async () => {},
   signIn: async () => {},
   signOut: async () => {},
 });
@@ -56,13 +64,13 @@ const toUser = (session: { user: { id: string; email?: string; user_metadata?: R
   };
 };
 
-async function registerThisDevice(userId: string): Promise<void> {
+async function deviceInfo(): Promise<{ name: string; platform: DevicePlatform }> {
   const api = getPlatformAPI();
   const info = await api.system.getInfo().catch(() => ({}));
-  await registerDevice(userId, {
+  return {
     name: (info as { hostname?: string }).hostname || (api.platform === 'android' ? 'Android' : api.platform),
     platform: DEVICE_PLATFORMS[api.platform] ?? 'linux',
-  });
+  };
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -86,10 +94,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [configured]);
 
+  const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
+  const engineRef = useRef<SyncEngine | null>(null);
+
   const userId = user?.id;
   useEffect(() => {
-    if (userId) registerThisDevice(userId).catch((error) => console.warn('No se pudo registrar el dispositivo', error));
+    if (!userId) {
+      setSyncStatus(null);
+      return;
+    }
+    let cancelled = false;
+    let unsubscribe = () => {};
+    deviceInfo().then((device) => {
+      if (cancelled) return;
+      const engine = new SyncEngine({
+        userId,
+        device,
+        local: getPlatformAPI().sync,
+        onLocalDataChanged: () => window.dispatchEvent(new Event(DATA_SYNCED_EVENT)),
+      });
+      engineRef.current = engine;
+      unsubscribe = engine.subscribe(setSyncStatus);
+      setSyncStatus(engine.getStatus());
+      engine.start();
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+      engineRef.current?.stop();
+      engineRef.current = null;
+    };
   }, [userId]);
+
+  const syncNow = useCallback(async () => {
+    await engineRef.current?.syncNow();
+  }, []);
 
   const signIn = useCallback(async () => {
     await signInWithGoogle(getPlatformAPI().auth);
@@ -99,7 +138,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await signOutOfAccount();
   }, []);
 
-  const value = useMemo(() => ({ configured, loading, user, signIn, signOut }), [configured, loading, user, signIn, signOut]);
+  const value = useMemo(
+    () => ({ configured, loading, user, syncStatus, syncNow, signIn, signOut }),
+    [configured, loading, user, syncStatus, syncNow, signIn, signOut]
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
