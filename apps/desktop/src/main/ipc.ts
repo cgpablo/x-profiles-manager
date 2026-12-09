@@ -8,9 +8,11 @@
 import { ipcMain, dialog, shell, nativeTheme, BrowserWindow } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
+import * as os from 'os';
 import { chromeLauncher } from './launcher';
 import { data } from './storageServices';
 import { backend } from './backend';
+import { beginOAuth, completeOAuth } from './oauthLoopback';
 import { UserFacingError } from '@xpm/core';
 import { BackupExportOptions, IpcResponse } from '@xpm/core';
 
@@ -157,7 +159,13 @@ export function setupIpcHandlers(): void {
     platform: process.platform,
     arch: process.arch,
     version: process.version,
+    hostname: os.hostname(),
   }));
+
+  // ====== AUTH HANDLERS ======
+
+  handle('auth:begin', () => beginOAuth());
+  handle('auth:complete', (authUrl: string) => completeOAuth(authUrl));
   handleBool('system:clearAllData', () => backend.system.clearAllData());
 
   // ====== DIALOG HANDLERS ======

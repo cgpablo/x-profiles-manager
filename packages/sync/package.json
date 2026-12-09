@@ -1,0 +1,18 @@
+{
+  "name": "@xpm/sync",
+  "version": "1.3.0",
+  "private": true,
+  "description": "Cuenta y sincronización con Supabase. Independiente de la plataforma: se importa como código fuente",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "sideEffects": false,
+  "scripts": {
+    "type-check": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0"
+  },
+  "devDependencies": {
+    "@xpm/core": "*"
+  }
+}

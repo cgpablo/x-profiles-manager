@@ -127,6 +127,10 @@ const platformAPI: PlatformAPI = {
          openPath: (filePath: string) =>
            unwrapResponse<boolean>(ipcRenderer.invoke('shell:openPath', filePath)),
        },
+       auth: {
+         begin: () => unwrapResponse(ipcRenderer.invoke('auth:begin')),
+         complete: (authUrl: string) => unwrapResponse(ipcRenderer.invoke('auth:complete', authUrl)),
+       },
         passwords: {
           getAll: () =>
             unwrapResponse(ipcRenderer.invoke('passwords:getAll')),

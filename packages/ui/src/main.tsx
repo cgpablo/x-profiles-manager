@@ -9,12 +9,15 @@ import './index.css';
 import './theme.css';
 import './counters.css';
 import { initTheme } from './theme';
+import { AuthProvider } from './auth/AuthContext';
 
 initTheme();
 
 const root = ReactDOM.createRoot(document.getElementById('root')!);
 root.render(
   <React.StrictMode>
-    <App />
+    <AuthProvider>
+      <App />
+    </AuthProvider>
   </React.StrictMode>
 );

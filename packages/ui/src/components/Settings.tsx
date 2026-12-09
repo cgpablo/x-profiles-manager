@@ -10,6 +10,7 @@ import { applyTheme, DEFAULT_THEME, THEME_OPTIONS } from '../theme';
 import { usePlatformAPI, useCapabilities } from '../hooks/usePlatformAPI';
 import Sidebar from './Sidebar';
 import InterfaceSizeSetting from './InterfaceSizeSetting';
+import AccountSection from './AccountSection';
 import SidebarOrderEditor, { SIDEBAR_VISIBILITY_KEYS } from './SidebarOrderEditor';
 import { normalizeSidebarOrder } from '../sidebarLayout';
 import ProfileModal from './ProfileModal';
@@ -435,6 +436,8 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
               </div>
             )}
           </div>
+
+          <AccountSection />
 
           <div className="settings-section">
             <h3>Theme</h3>

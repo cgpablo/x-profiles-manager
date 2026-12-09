@@ -150,6 +150,17 @@ export interface PlatformAPI {
     openPath: (filePath: string) => Promise<boolean>;
   };
 
+  /**
+   * Inicio de sesión con un proveedor OAuth (Google) en el navegador del sistema. Google no permite
+   * iniciar sesión dentro de un webview, así que cada plataforma abre el navegador y recoge el retorno.
+   */
+  auth: {
+    /** Prepara la recepción del retorno y devuelve la URL a la que debe volver el proveedor. */
+    begin: () => Promise<{ redirectTo: string }>;
+    /** Abre `authUrl` en el navegador y espera a la URL de retorno completa (con `code` o `error`). */
+    complete: (authUrl: string) => Promise<string>;
+  };
+
   passwords: {
     getAll: () => Promise<PasswordSummary[]>;
     create: (name: string, value: string, profileIds: string[]) => Promise<any>;

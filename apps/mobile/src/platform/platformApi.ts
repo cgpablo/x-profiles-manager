@@ -1,5 +1,6 @@
 import { UserFacingError } from '@xpm/core';
 import type { Backend, PlatformAPI, PlatformCapabilities } from '@xpm/core';
+import { createMobileAuth } from './auth';
 import type { MobileFiles } from './files';
 
 const capabilities: PlatformCapabilities = {
@@ -158,6 +159,8 @@ export function createMobilePlatformApi(backend: Backend, files: MobileFiles): P
       backup: (filePath) => call(() => backend.icons.backup(filePath)),
       deleteAll: () => call(() => backend.icons.deleteAll()),
     },
+
+    auth: createMobileAuth(),
 
     shell: {
       openExternal: (url) =>
