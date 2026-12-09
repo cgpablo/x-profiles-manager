@@ -164,6 +164,21 @@ export class ImageSync {
     return uploaded;
   }
 
+  /** Ruta local de una imagen de la nube, descargándola si aún no está en este dispositivo. `null` si no se puede. */
+  async ensureLocal(remote: string): Promise<string | null> {
+    const known = this.index.byRemote[remote];
+    if (known && (await this.local.readImage(known))) return known;
+    const { data, error } = await this.sb.storage.from(IMAGES_BUCKET).download(remote);
+    if (error || !data) {
+      console.warn(`No se pudo descargar la imagen ${remote}: ${error?.message ?? 'sin datos'}`);
+      return null;
+    }
+    const localPath = await this.local.saveImage(remote.split('/').pop()!, new Uint8Array(await data.arrayBuffer()));
+    this.index.byRemote[remote] = localPath;
+    this.index.byLocal[localPath] = { remote };
+    return localPath;
+  }
+
   /** Para cada perfil que llega de la nube con imagen, asegura que esté en este dispositivo y apunta a ella. */
   async materialize(upserts: Item[]): Promise<number> {
     let downloaded = 0;
@@ -175,23 +190,11 @@ export class ImageSync {
         continue;
       }
 
-      let localPath: string | undefined = this.index.byRemote[remote];
-      if (localPath && (await this.local.readImage(localPath))) {
-        it.extra.localImagePath = localPath;
-        continue;
-      }
-
-      const { data, error } = await this.sb.storage.from(IMAGES_BUCKET).download(remote);
-      if (error || !data) {
-        // No se bloquea el ciclo por una imagen: el perfil se aplica sin tocar la que tenga en local
-        console.warn(`No se pudo descargar la imagen ${remote}: ${error?.message ?? 'sin datos'}`);
-        continue;
-      }
-      localPath = await this.local.saveImage(remote.split('/').pop()!, new Uint8Array(await data.arrayBuffer()));
-      this.index.byRemote[remote] = localPath;
-      this.index.byLocal[localPath] = { remote };
+      const wasKnown = !!this.index.byRemote[remote];
+      const localPath = await this.ensureLocal(remote);
+      if (!localPath) continue; // no se bloquea el ciclo por una imagen: el perfil se aplica sin tocar la que tenga
       it.extra.localImagePath = localPath;
-      downloaded++;
+      if (!wasKnown) downloaded++;
     }
     return downloaded;
   }

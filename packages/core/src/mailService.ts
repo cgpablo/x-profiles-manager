@@ -1,6 +1,6 @@
 import { MailEntry } from './types';
 import { CoreDeps } from './ports';
-import { SyncedMail } from './types/sync';
+import { SharedMailData, SyncedMail } from './types/sync';
 
 export class MailService {
   constructor(private deps: CoreDeps) {}
@@ -17,8 +17,9 @@ export class MailService {
     this.deps.documents.write('mails', entries);
   }
 
+  /** Los correos del usuario (los que otros han compartido con él no se listan) */
   getAll(): MailEntry[] {
-    return this.readAll();
+    return this.readAll().filter((e) => !e.sharedFrom);
   }
 
   create(email: string, profileIds: string[]): MailEntry {
@@ -53,14 +54,27 @@ export class MailService {
     return true;
   }
 
-  /** Overwrite all entries (for restore) */
+  /** Overwrite the user's own entries (for restore). Lo que otros han compartido se conserva. */
   restoreAll(entries: MailEntry[]): void {
-    this.writeAll(entries);
+    const shared = this.readAll().filter((e) => e.sharedFrom);
+    this.writeAll([...shared, ...entries.filter((e) => !e.sharedFrom)]);
+  }
+
+  /** Sustituye los correos compartidos con este usuario por el conjunto dado. Los propios no se tocan. */
+  applyShared(shared: SharedMailData[]): void {
+    const own = this.readAll().filter((e) => !e.sharedFrom);
+    const now = this.deps.now();
+    this.writeAll([
+      ...own,
+      ...shared.map(
+        (m): MailEntry => ({ id: m.id, email: m.email, profileIds: m.profileIds, createdAt: now, sharedFrom: { shareId: m.shareId } })
+      ),
+    ]);
   }
 
   /** Correos para el motor de sincronización (que los cifra antes de subirlos). */
   exportForSync(): SyncedMail[] {
-    return this.readAll().map((e) => ({ id: e.id, email: e.email, profileIds: e.profileIds, createdAt: e.createdAt }));
+    return this.getAll().map((e) => ({ id: e.id, email: e.email, profileIds: e.profileIds, createdAt: e.createdAt }));
   }
 
   /** Aplica correos que vienen de la nube. */

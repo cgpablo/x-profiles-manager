@@ -161,6 +161,7 @@ export function setupIpcHandlers(): void {
   // ====== SYNC HANDLERS ======
 
   handle('sync:getSnapshot', (options) => backend.sync.getSnapshot(options));
+  handle('sync:applyShared', (shared) => backend.sync.applyShared(shared));
   handle('sync:readImage', async (imagePath: string) => {
     const bytes = await backend.sync.readImage(imagePath);
     return bytes ? Uint8Array.from(bytes) : null;

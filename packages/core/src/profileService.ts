@@ -1,5 +1,5 @@
 import { BrowserProfile } from './types';
-import { SyncedProfile } from './types/sync';
+import { SharedProfileData, SyncedProfile } from './types/sync';
 import { CoreDeps } from './ports';
 import { SettingsService } from './settingsService';
 
@@ -186,6 +186,59 @@ export class ProfileService {
 
     this.saveAll([...byId.values()]);
     return { saved, removed, renamed };
+  }
+
+  /**
+   * Sustituye los perfiles compartidos con este usuario por el conjunto dado. Lo que define el dueño (nombre,
+   * cuenta, datos de personaje...) se sobrescribe; lo que es de este dispositivo (carpeta, orden, sesión) se
+   * conserva. Cada perfil compartido tiene su propia carpeta de datos del navegador, separada de los demás.
+   * Un perfil que deja de estar compartido se quita y se borra su carpeta de datos (con ella, la sesión de X).
+   */
+  applyShared(shared: SharedProfileData[]): { saved: BrowserProfile[]; removed: string[] } {
+    const all = this.getAll();
+    const wanted = new Map(shared.map((p) => [p.id, p]));
+    const removedProfiles = all.filter((p) => p.sharedFrom && !wanted.has(p.id));
+    const kept = all.filter((p) => !removedProfiles.includes(p));
+    const byId = new Map(kept.map((p) => [p.id, p]));
+    const saved: BrowserProfile[] = [];
+
+    for (const remote of shared) {
+      const current = byId.get(remote.id);
+      const dataDir = current?.dataDir ?? this.deps.profileData.dataDirFor(this.settings.get().profilesDir, `shared-${remote.id}`);
+      const merged: BrowserProfile = {
+        isActive: false,
+        orderIndex: kept.length + saved.length,
+        ...current,
+        id: remote.id,
+        name: remote.name,
+        color: remote.color,
+        icon: remote.icon,
+        xAccount: remote.xAccount,
+        fcInfo: remote.fcInfo,
+        imagePath: remote.imagePath ?? (current?.sharedFrom ? current.imagePath : undefined),
+        pinPasswordId: remote.pinPasswordId,
+        createdAt: remote.createdAt,
+        dataDir,
+        // Es solo de lectura: se ocultan editar y borrar
+        locked: true,
+        label: 'active',
+        sharedFrom: remote.sharedFrom,
+      };
+      if (!this.deps.profileData.exists(dataDir)) this.deps.profileData.ensure(dataDir);
+      byId.set(remote.id, merged);
+      saved.push(merged);
+    }
+
+    for (const profile of removedProfiles) {
+      try {
+        if (this.deps.profileData.exists(profile.dataDir)) this.deps.profileData.remove(profile.dataDir);
+      } catch (error) {
+        console.error('Error deleting shared profile directory:', error);
+      }
+    }
+
+    this.saveAll([...byId.values()]);
+    return { saved, removed: removedProfiles.map((p) => p.id) };
   }
 
   saveAll(profiles: BrowserProfile[]): void {

@@ -2,7 +2,7 @@
  * Contrato entre el motor de sincronización (que habla con Supabase) y los datos locales de cada plataforma.
  */
 
-import { AppSettings, BrowserProfile, PostDraft, ProfileFolder } from './index';
+import { AppSettings, BrowserProfile, PostDraft, ProfileFolder, SharedFrom } from './index';
 
 /** Contraseña con su valor en claro. Solo cruza entre el core y el motor de sincronización, que la cifra antes de subirla. */
 export interface SyncedPassword {
@@ -20,11 +20,49 @@ export interface SyncedMail {
   createdAt: number;
 }
 
+/** Perfil compartido por otra persona, tal como lo recibe el destinatario. */
+export interface SharedProfileData {
+  id: string;
+  name: string;
+  color: string;
+  icon: string;
+  xAccount?: string;
+  fcInfo?: BrowserProfile['fcInfo'];
+  imagePath?: string;
+  pinPasswordId?: string;
+  createdAt: number;
+  sharedFrom: SharedFrom;
+}
+
+export interface SharedPasswordData {
+  id: string;
+  name: string;
+  value: string;
+  profileIds: string[];
+  shareId: string;
+}
+
+export interface SharedMailData {
+  id: string;
+  email: string;
+  profileIds: string[];
+  shareId: string;
+}
+
+/** Todo lo que otras personas tienen compartido contigo ahora mismo. Es el conjunto completo, no un cambio. */
+export interface SharedSet {
+  profiles: SharedProfileData[];
+  passwords: SharedPasswordData[];
+  mails: SharedMailData[];
+}
+
 export interface SyncSnapshot {
   folders: ProfileFolder[];
   profiles: BrowserProfile[];
   settings: AppSettings;
   drafts: PostDraft[];
+  /** Perfiles compartidos contigo que hay ahora en este dispositivo (no forman parte de `profiles`) */
+  sharedProfileIds: string[];
   /** Solo si se pide: son datos en claro y no hay motivo para moverlos si no se van a sincronizar */
   secrets?: { passwords: SyncedPassword[]; mails: SyncedMail[] };
 }

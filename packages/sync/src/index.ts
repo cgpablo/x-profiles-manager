@@ -32,3 +32,16 @@ export {
   decodeDek,
 } from './encryption';
 export type { EncryptionSetup } from './encryption';
+export {
+  SHARE_DURATIONS,
+  expiresAtFor,
+  lookupRecipient,
+  listOutgoing,
+  listIncoming,
+  shareProfile,
+  revokeShare,
+  setShareDuration,
+  acceptShare,
+  leaveShare,
+} from './sharing';
+export type { ShareDuration, Recipient, OutgoingShare, IncomingShare, ShareRequest } from './sharing';

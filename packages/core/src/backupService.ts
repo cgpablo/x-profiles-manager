@@ -37,6 +37,7 @@ export class BackupService {
     const selectedIds = profileIds ? new Set(profileIds) : null;
     const profiles = this.profiles
       .getAll()
+      .filter((p) => !p.sharedFrom)
       .filter((p) => !selectedIds || selectedIds.has(p.id))
       .map((p) => (includeCharacterHub ? p : { ...p, fcInfo: undefined }));
     const folderIds = new Set(profiles.map((p) => p.folderId).filter(Boolean));

@@ -2,6 +2,16 @@
  * Types compartidos entre main y renderer
  */
 
+/** De quién viene un perfil compartido y hasta cuándo es válido. */
+export interface SharedFrom {
+  shareId: string;
+  ownerId: string;
+  /** Nombre o correo del dueño, para mostrarlo */
+  ownerLabel: string;
+  /** Caducidad (ms desde epoch). `null` = sin caducidad */
+  expiresAt: number | null;
+}
+
 export interface PasswordEntry {
   id: string;
   name: string;
@@ -9,6 +19,8 @@ export interface PasswordEntry {
   profileIds: string[];
   createdAt: number;
   updatedAt?: number;
+  /** Compartida por otra persona: solo sirve para el auto-login de su perfil. No se sincroniza ni se exporta. */
+  sharedFrom?: { shareId: string };
 }
 
 export interface MailEntry {
@@ -17,6 +29,8 @@ export interface MailEntry {
   profileIds: string[];
   createdAt: number;
   updatedAt?: number;
+  /** Compartido por otra persona. No se sincroniza ni se exporta. */
+  sharedFrom?: { shareId: string };
 }
 
 /** Borrador del Post Helper: el texto y cómo se dividía en posts. No incluye imágenes adjuntas. */
@@ -92,6 +106,8 @@ export interface BrowserProfile {
     twitterControl?: boolean;
   };
   extensionsPromptShown?: boolean; // Flag: have we already shown the extension setup prompt?
+  /** Perfil que otra persona ha compartido contigo: solo lectura, caduca y no se sincroniza como tuyo */
+  sharedFrom?: SharedFrom;
 }
 
 export type BrowserEngine = 'chromium' | 'gecko';

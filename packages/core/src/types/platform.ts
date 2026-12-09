@@ -17,7 +17,7 @@ import {
   PostDraft,
   PostDraftInput,
 } from './index';
-import type { SyncRemoteChanges, SyncSnapshot, SyncSnapshotOptions } from './sync';
+import type { SharedSet, SyncRemoteChanges, SyncSnapshot, SyncSnapshotOptions } from './sync';
 
 export type PlatformId = 'darwin' | 'win32' | 'linux' | 'android';
 
@@ -164,6 +164,7 @@ export interface PlatformAPI {
   sync: {
     getSnapshot: (options?: SyncSnapshotOptions) => Promise<SyncSnapshot>;
     applyRemote: (changes: SyncRemoteChanges) => Promise<void>;
+    applyShared: (shared: SharedSet) => Promise<void>;
     readImage: (path: string) => Promise<Uint8Array | null>;
     saveImage: (fileName: string, data: Uint8Array) => Promise<string>;
   };

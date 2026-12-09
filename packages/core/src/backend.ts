@@ -31,7 +31,7 @@ import { PasswordService } from './passwordService';
 import { PasswordSummary, PostImage } from './types/platform';
 import { MailService } from './mailService';
 import { DraftService } from './draftService';
-import { SyncRemoteChanges, SyncSnapshot, SyncSnapshotOptions } from './types/sync';
+import { SharedSet, SyncRemoteChanges, SyncSnapshot, SyncSnapshotOptions } from './types/sync';
 import { BackupService } from './backupService';
 
 export interface DataServices {
@@ -110,6 +110,8 @@ export interface Backend {
   sync: {
     getSnapshot(options?: SyncSnapshotOptions): Promise<SyncSnapshot>;
     applyRemote(changes: SyncRemoteChanges): Promise<void>;
+    /** Sustituye lo que otras personas han compartido con este usuario por este conjunto completo */
+    applyShared(shared: SharedSet): Promise<void>;
     /** Bytes de una imagen de perfil local, o `null` si no existe */
     readImage(path: string): Promise<Uint8Array | null>;
     /** Guarda una imagen que viene de la nube en el almacén local y devuelve su ruta (si ya estaba, la reutiliza) */
@@ -145,6 +147,12 @@ export interface Backend {
 }
 
 export function createBackend(data: DataServices, launcher: BrowserLauncher, deps: CoreDeps): Backend {
+  /** Un perfil compartido caduca aunque el dispositivo esté sin conexión y no haya podido enterarse aún. */
+  const assertNotExpired = (profileId: string) => {
+    const expiresAt = data.profiles.get(profileId)?.sharedFrom?.expiresAt;
+    if (expiresAt && deps.now() > expiresAt) throw new UserFacingError('This shared profile has expired');
+  };
+
   /** Persiste el estado de sesión de X de un perfil. */
   const persistLoginState = (profileId: string, loggedIn: boolean) => {
     data.profiles.update(profileId, { xLoggedIn: loggedIn, xLoginCheckedAt: deps.now() });
@@ -200,6 +208,7 @@ export function createBackend(data: DataServices, launcher: BrowserLauncher, dep
 
     launcher: {
       async launch(profileId, url) {
+        assertNotExpired(profileId);
         const processInfo = await launcher.launch(profileId, url);
         if (!processInfo) {
           throw new UserFacingError('Failed to launch profile');
@@ -263,6 +272,7 @@ export function createBackend(data: DataServices, launcher: BrowserLauncher, dep
       },
 
       async autoLogin(profileId) {
+        assertNotExpired(profileId);
         const profile = data.profiles.get(profileId);
         if (!profile) {
           throw new UserFacingError('Profile not found');
@@ -316,18 +326,22 @@ export function createBackend(data: DataServices, launcher: BrowserLauncher, dep
       },
 
       async openUrl(profileId, url) {
+        assertNotExpired(profileId);
         return launcher.openUrl(profileId, url);
       },
 
       async openThread(profileId, texts, images) {
+        assertNotExpired(profileId);
         return launcher.openThread(profileId, texts, images);
       },
 
       async openQuote(profileId, tweetId, text, images) {
+        assertNotExpired(profileId);
         return launcher.openQuote(profileId, tweetId, text, images);
       },
 
       async openReply(profileId, tweetId, text, images) {
+        assertNotExpired(profileId);
         return launcher.openReply(profileId, tweetId, text, images);
       },
     },
@@ -385,15 +399,32 @@ export function createBackend(data: DataServices, launcher: BrowserLauncher, dep
       },
 
       async getSnapshot(options) {
+        const all = data.profiles.getAll();
         return {
           folders: data.folders.getAll(),
-          profiles: data.profiles.getAll(),
+          // Lo compartido por otros no es del usuario: no entra en su sincronización
+          profiles: all.filter((p) => !p.sharedFrom),
+          sharedProfileIds: all.filter((p) => p.sharedFrom).map((p) => p.id),
           settings: data.settings.get(),
           drafts: data.drafts.getAll(),
           ...(options?.includeSecrets
             ? { secrets: { passwords: data.passwords.exportForSync(), mails: data.mails.exportForSync() } }
             : {}),
         };
+      },
+
+      async applyShared(shared) {
+        // Se cierran antes de que se borre su carpeta de datos
+        const keep = new Set(shared.profiles.map((p) => p.id));
+        data.profiles
+          .getAll()
+          .filter((p) => p.sharedFrom && !keep.has(p.id))
+          .forEach((p) => launcher.close(p.id));
+        const result = data.profiles.applyShared(shared.profiles);
+        result.removed.forEach((id) => launcher.profileDeleted?.(id));
+        result.saved.forEach((p) => launcher.profileSaved?.(p));
+        data.passwords.applyShared(shared.passwords);
+        data.mails.applyShared(shared.mails);
       },
 
       async applyRemote(changes) {

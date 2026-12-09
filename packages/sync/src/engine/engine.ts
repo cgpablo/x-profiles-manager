@@ -6,8 +6,11 @@
  */
 
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import type { SyncRemoteChanges, SyncSnapshot, SyncSnapshotOptions } from '@xpm/core';
-import { DecryptionError } from '../crypto';
+import type { SharedSet, SyncRemoteChanges, SyncSnapshot, SyncSnapshotOptions } from '@xpm/core';
+import { DecryptionError, keyedHash, unwrapPrivateKey } from '../crypto';
+import { fetchUserKeys } from '../encryption';
+import { fetchSharedSet } from './shared';
+import { stableStringify } from './hash';
 import { ImageSync } from './images';
 import type { ImageResizer } from './images';
 import { getSupabase } from '../client';
@@ -21,6 +24,7 @@ import type { PendingChange, SyncState } from './state';
 export interface LocalApi {
   getSnapshot(options?: SyncSnapshotOptions): Promise<SyncSnapshot>;
   applyRemote(changes: SyncRemoteChanges): Promise<void>;
+  applyShared(shared: SharedSet): Promise<void>;
   readImage(path: string): Promise<Uint8Array | null>;
   saveImage(fileName: string, data: Uint8Array): Promise<string>;
 }
@@ -35,6 +39,8 @@ export interface SyncEngineOptions {
   resizeImage?: ImageResizer;
   /** Se llama tras aplicar en local cambios que vienen de la nube, para que la UI se recargue */
   onLocalDataChanged?: () => void;
+  /** Se llama cuando cambian los repartos (alguien comparte, acepta, revoca...) para refrescar sus listas */
+  onSharesChanged?: () => void;
 }
 
 export type SyncStep = 'preparing' | 'downloading' | 'uploading';
@@ -42,8 +48,8 @@ export type SyncStep = 'preparing' | 'downloading' | 'uploading';
 /** Qué ha movido un ciclo de sincronización, por tipo de dato. */
 export interface SyncActivity {
   at: number;
-  pushed: Partial<Record<KindKey | 'images', number>>;
-  pulled: Partial<Record<KindKey | 'images', number>>;
+  pushed: Partial<Record<KindKey | 'images' | 'shared', number>>;
+  pulled: Partial<Record<KindKey | 'images' | 'shared', number>>;
 }
 
 interface StatusBase {
@@ -52,6 +58,8 @@ interface StatusBase {
   lastActivity: SyncActivity | null;
   /** Imágenes de perfil que no se sincronizan (fichero ausente o que no se ha podido convertir) */
   skippedImages: number;
+  /** Perfiles que otras personas te han compartido y aún no has aceptado */
+  pendingShares: number;
 }
 
 export type SyncStatus = StatusBase &
@@ -115,7 +123,7 @@ export class SyncEngine {
   /** Elementos de la nube que no se han podido descifrar en el último ciclo */
   private undecryptable = 0;
   private state: SyncState;
-  private status: SyncStatus = { state: 'idle', lastSyncedAt: null, lastActivity: null, skippedImages: 0 };
+  private status: SyncStatus = { state: 'idle', lastSyncedAt: null, lastActivity: null, skippedImages: 0, pendingShares: 0 };
   private activity: Omit<SyncActivity, 'at'> = { pushed: {}, pulled: {} };
   private listeners = new Set<(status: SyncStatus) => void>();
   private running: Promise<void> | null = null;
@@ -125,6 +133,12 @@ export class SyncEngine {
   private deviceRegistered = false;
   private channel: RealtimeChannel | null = null;
   private realtimeOk = false;
+  private privateKey: Uint8Array | null = null;
+  private pendingShares = 0;
+  private nextShareExpiry: number | null = null;
+  /** Huella de lo compartido que se aplicó la última vez: si no cambia, no se vuelve a aplicar */
+  private lastSharedKey: string | null = null;
+  private sharedHashes = new Map<string, string>();
   private realtimeTimer: ReturnType<typeof setTimeout> | null = null;
   /** Lo que acabamos de subir: sus avisos en vivo son eco nuestro y no hace falta reaccionar */
   private pushed = new Map<string, { ts: number; at: number }>();
@@ -170,6 +184,12 @@ export class SyncEngine {
 
   /** Pregunta a la nube de vez en cuando; con la conexión en vivo activa basta con hacerlo mucho menos. */
   private pollRemote(): void {
+    // Algo de lo compartido contigo caduca ahora: se retira sin esperar al siguiente ciclo
+    if (this.nextShareExpiry && Date.now() >= this.nextShareExpiry) {
+      this.nextShareExpiry = null;
+      void this.syncNow();
+      return;
+    }
     const last = this.status.lastSyncedAt ?? 0;
     const every = this.realtimeOk ? REMOTE_CHECK_LIVE_MS : REMOTE_CHECK_MS;
     if (Date.now() - last >= every - 1_000) void this.syncNow();
@@ -187,12 +207,27 @@ export class SyncEngine {
         (payload) => this.onRealtime(table, (payload.new ?? {}) as Row)
       );
     }
+    // Los repartos no llevan `user_id`: se escucha como dueño y como destinatario
+    for (const column of ['owner_id', 'recipient_id']) {
+      channel.on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'profile_shares', filter: `${column}=eq.${this.options.userId}` },
+        () => this.onSharesRealtime()
+      );
+    }
     channel.subscribe((status) => {
       this.realtimeOk = status === 'SUBSCRIBED';
       // Al (re)conectar se pueden haber perdido avisos: se pone al día
       if (this.realtimeOk && !this.stopped) void this.syncNow();
     });
     this.channel = channel;
+  }
+
+  private onSharesRealtime(): void {
+    if (this.stopped) return;
+    this.options.onSharesChanged?.();
+    if (this.realtimeTimer) clearTimeout(this.realtimeTimer);
+    this.realtimeTimer = setTimeout(() => void this.syncNow(), REALTIME_DEBOUNCE_MS);
   }
 
   private onRealtime(table: string, row: Row): void {
@@ -226,6 +261,8 @@ export class SyncEngine {
   setDek(dek: Uint8Array | null): void {
     this.dek = dek;
     this.kinds = buildKinds(dek);
+    this.privateKey = null;
+    this.lastSharedKey = null;
     if (!this.stopped) void this.syncNow();
   }
 
@@ -279,8 +316,9 @@ export class SyncEngine {
   // ───────────────────────── Ciclo ─────────────────────────
 
   private async cycle(): Promise<void> {
-    const { lastSyncedAt, lastActivity, skippedImages } = this.status;
-    const syncing = (step: SyncStep) => this.setStatus({ state: 'syncing', step, lastSyncedAt, lastActivity, skippedImages });
+    const { lastSyncedAt, lastActivity, skippedImages, pendingShares } = this.status;
+    const syncing = (step: SyncStep) =>
+      this.setStatus({ state: 'syncing', step, lastSyncedAt, lastActivity, skippedImages, pendingShares });
     syncing('preparing');
     this.activity = { pushed: {}, pulled: {} };
     try {
@@ -305,6 +343,8 @@ export class SyncEngine {
       await this.applyLocally(applied, kinds);
 
       snapshot = await snap();
+      // Lo que otras personas han compartido contigo (solo con la clave de cifrado de este dispositivo)
+      await this.refreshShared(snapshot);
       this.count('pushed', 'images', await this.images.upload(snapshot.profiles));
       this.detect(snapshot, kinds);
 
@@ -328,10 +368,11 @@ export class SyncEngine {
           lastSyncedAt: now,
           lastActivity: latest,
           skippedImages: skipped,
+          pendingShares: this.pendingShares,
           message: `${this.undecryptable} elemento(s) cifrado(s) no se pueden descifrar con la clave de este dispositivo`,
         });
       } else {
-        this.setStatus({ state: 'idle', lastSyncedAt: now, lastActivity: latest, skippedImages: skipped });
+        this.setStatus({ state: 'idle', lastSyncedAt: now, lastActivity: latest, skippedImages: skipped, pendingShares: this.pendingShares });
       }
     } catch (error) {
       this.persist();
@@ -339,10 +380,63 @@ export class SyncEngine {
       const offline = !navigator.onLine || /failed to fetch|network|load failed/i.test(message);
       this.setStatus(
         offline
-          ? { state: 'offline', lastSyncedAt, lastActivity, skippedImages }
-          : { state: 'error', lastSyncedAt, lastActivity, skippedImages, message }
+          ? { state: 'offline', lastSyncedAt, lastActivity, skippedImages, pendingShares }
+          : { state: 'error', lastSyncedAt, lastActivity, skippedImages, pendingShares, message }
       );
     }
+  }
+
+  private async ensurePrivateKey(): Promise<Uint8Array | null> {
+    if (this.privateKey) return this.privateKey;
+    if (!this.dek) return null;
+    const row = await fetchUserKeys(this.options.userId);
+    if (!row) return null;
+    try {
+      this.privateKey = unwrapPrivateKey(this.options.userId, this.dek, row);
+    } catch {
+      return null;
+    }
+    return this.privateKey;
+  }
+
+  /** Pone al día en este dispositivo los perfiles que otras personas han compartido con este usuario. */
+  private async refreshShared(snapshot: SyncSnapshot): Promise<void> {
+    const dek = this.dek;
+    if (!dek) return;
+    const privateKey = await this.ensurePrivateKey();
+    if (!privateKey) return;
+
+    const result = await fetchSharedSet(this.sb, this.options.userId, privateKey, this.images);
+    const sharesChanged = result.pending !== this.pendingShares;
+    this.pendingShares = result.pending;
+    this.nextShareExpiry = result.nextExpiry;
+    this.undecryptable += result.undecryptable;
+
+    const { set } = result;
+    const keyOf = (localIds: string[]) => keyedHash(dek, stableStringify({ set, local: [...localIds].sort() }));
+    if (keyOf(snapshot.sharedProfileIds) === this.lastSharedKey) {
+      if (sharesChanged) this.options.onSharesChanged?.();
+      return;
+    }
+
+    // Cuántos perfiles compartidos han cambiado (nuevos, modificados o retirados), para el resumen
+    const next = new Map<string, string>();
+    for (const profile of set.profiles) {
+      const linked = (ids: string[]) => ids.includes(profile.id);
+      next.set(
+        profile.id,
+        keyedHash(dek, stableStringify([profile, set.passwords.filter((p) => linked(p.profileIds) || p.id === profile.pinPasswordId), set.mails.filter((m) => linked(m.profileIds))]))
+      );
+    }
+    const gone = snapshot.sharedProfileIds.filter((id) => !next.has(id));
+    const changed = [...next].filter(([id, hash]) => this.sharedHashes.get(id) !== hash || !snapshot.sharedProfileIds.includes(id)).length;
+    this.sharedHashes = next;
+
+    await this.options.local.applyShared(set);
+    this.lastSharedKey = keyOf(set.profiles.map((p) => p.id));
+    this.count('pulled', 'shared', changed + gone.length);
+    this.options.onLocalDataChanged?.();
+    this.options.onSharesChanged?.();
   }
 
   private persist(): void {
@@ -350,7 +444,7 @@ export class SyncEngine {
     this.images.save();
   }
 
-  private count(kind: 'pushed' | 'pulled', key: KindKey | 'images', amount: number): void {
+  private count(kind: 'pushed' | 'pulled', key: KindKey | 'images' | 'shared', amount: number): void {
     if (amount > 0) this.activity[kind][key] = (this.activity[kind][key] ?? 0) + amount;
   }
 

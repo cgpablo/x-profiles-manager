@@ -1,7 +1,7 @@
 import { PasswordEntry } from './types';
 import { PasswordSummary } from './types/platform';
 import { CoreDeps } from './ports';
-import { SyncedPassword } from './types/sync';
+import { SharedPasswordData, SyncedPassword } from './types/sync';
 
 export class PasswordService {
   constructor(private deps: CoreDeps) {}
@@ -18,9 +18,11 @@ export class PasswordService {
     this.deps.documents.write('passwords', entries);
   }
 
-  /** Return all entries WITHOUT encryptedValue */
+  /** Return all of the user's own entries WITHOUT encryptedValue (los compartidos con él no se listan) */
   getAll(): PasswordSummary[] {
-    return this.readAll().map(({ encryptedValue: _ev, ...rest }) => rest);
+    return this.readAll()
+      .filter((e) => !e.sharedFrom)
+      .map(({ encryptedValue: _ev, ...rest }) => rest);
   }
 
   create(name: string, value: string, profileIds: string[]): PasswordSummary {
@@ -84,20 +86,40 @@ export class PasswordService {
     }
   }
 
-  /** Return all entries WITH encryptedValue (for backup) */
+  /** Return the user's own entries WITH encryptedValue (for backup) */
   getAllRaw(): PasswordEntry[] {
-    return this.readAll();
+    return this.readAll().filter((e) => !e.sharedFrom);
   }
 
-  /** Overwrite all entries (for restore) */
+  /** Overwrite the user's own entries (for restore). Lo que otros han compartido se conserva. */
   restoreAll(entries: PasswordEntry[]): void {
-    this.writeAll(entries);
+    const shared = this.readAll().filter((e) => e.sharedFrom);
+    this.writeAll([...shared, ...entries.filter((e) => !e.sharedFrom)]);
+  }
+
+  /** Sustituye las contraseñas compartidas con este usuario por el conjunto dado. Las propias no se tocan. */
+  applyShared(shared: SharedPasswordData[]): void {
+    const own = this.readAll().filter((e) => !e.sharedFrom);
+    const now = this.deps.now();
+    this.writeAll([
+      ...own,
+      ...shared.map(
+        (p): PasswordEntry => ({
+          id: p.id,
+          name: p.name,
+          encryptedValue: this.deps.cipher.encrypt(p.value),
+          profileIds: p.profileIds,
+          createdAt: now,
+          sharedFrom: { shareId: p.shareId },
+        })
+      ),
+    ]);
   }
 
   /** Contraseñas con su valor en claro, para el motor de sincronización (que las cifra antes de subirlas). */
   exportForSync(): SyncedPassword[] {
     const out: SyncedPassword[] = [];
-    for (const entry of this.readAll()) {
+    for (const entry of this.readAll().filter((e) => !e.sharedFrom)) {
       try {
         out.push({
           id: entry.id,

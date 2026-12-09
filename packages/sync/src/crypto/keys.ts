@@ -14,7 +14,7 @@ import { hkdf } from '@noble/hashes/hkdf';
 import { hmac } from '@noble/hashes/hmac';
 import { sha256 } from '@noble/hashes/sha256';
 import { x25519 } from '@noble/curves/ed25519';
-import { open, seal } from './aead';
+import { DecryptionError, open, seal } from './aead';
 import type { Sealed } from './aead';
 import { fromBase64, randomBytes, toBase64, toBytes, fromBytes } from './bytes';
 import { formatRecoveryKey, parseRecoveryKey } from './recoveryKey';
@@ -181,11 +181,19 @@ export interface SealedSecret {
 }
 
 /**
- * Cada elemento se cifra con su propia clave aleatoria, y esa clave se guarda envuelta con la DEK.
- * Así se podrá compartir un elemento envolviendo solo su clave para otra persona.
+ * Clave de cada elemento: derivada de la DEK y del id, así que es la MISMA cada vez que se reescribe el
+ * elemento. Eso permite compartirlo una vez: si el dueño cambia la contraseña, quien la tiene compartida
+ * sigue pudiendo leer la nueva versión sin que haya que volver a compartir nada.
+ */
+export const itemKeyFor = (dek: Uint8Array, kind: SecretKind, id: string): Uint8Array =>
+  hkdf(sha256, dek, undefined, toBytes(`rpbuddy:v1:item-key:${kind}:${id}`), 32);
+
+/**
+ * Cada elemento se cifra con su propia clave, que también se guarda envuelta con la DEK (así un elemento se
+ * puede abrir sin saber cómo se derivó su clave).
  */
 export function sealSecret(dek: Uint8Array, kind: SecretKind, id: string, plaintext: string): SealedSecret {
-  const itemKey = randomBytes(32);
+  const itemKey = itemKeyFor(dek, kind, id);
   const body = seal(itemKey, toBytes(plaintext), toBytes(`rpbuddy:v1:${kind}:${id}`));
   const wrapped = seal(dek, itemKey, toBytes(`rpbuddy:v1:${kind}-key:${id}`));
   return {
@@ -196,13 +204,87 @@ export function sealSecret(dek: Uint8Array, kind: SecretKind, id: string, plaint
   };
 }
 
-export function openSecret(dek: Uint8Array, kind: SecretKind, id: string, sealed: SealedSecret): string {
-  const itemKey = open(
+/** Clave de un elemento tal como está guardada en la nube (envuelta con la DEK). */
+export function unwrapItemKey(dek: Uint8Array, kind: SecretKind, id: string, sealed: SealedSecret): Uint8Array {
+  return open(
     dek,
     { ciphertext: sealed.wrapped_item_key, nonce: sealed.item_key_nonce } as Sealed,
     toBytes(`rpbuddy:v1:${kind}-key:${id}`)
   );
+}
+
+/** Abre un elemento con su clave (la propia o la que le han compartido). */
+export function openSecretWithKey(itemKey: Uint8Array, kind: SecretKind, id: string, sealed: Pick<SealedSecret, 'ciphertext' | 'nonce'>): string {
   return fromBytes(open(itemKey, { ciphertext: sealed.ciphertext, nonce: sealed.nonce }, toBytes(`rpbuddy:v1:${kind}:${id}`)));
+}
+
+export function openSecret(dek: Uint8Array, kind: SecretKind, id: string, sealed: SealedSecret): string {
+  return openSecretWithKey(unwrapItemKey(dek, kind, id, sealed), kind, id, sealed);
+}
+
+// ───────────────────────── Compartir ─────────────────────────
+
+/** Clave privada X25519 de la cuenta, descifrada con la DEK. */
+export function unwrapPrivateKey(userId: string, dek: Uint8Array, row: Pick<UserKeysRow, 'wrapped_private_key' | 'private_key_nonce'>): Uint8Array {
+  return open(dek, { ciphertext: row.wrapped_private_key, nonce: row.private_key_nonce }, aad(userId, 'private-key'));
+}
+
+const shareAad = (shareId: string, kind: SecretKind, itemId: string): Uint8Array =>
+  toBytes(`rpbuddy:v1:share:${shareId}:${kind}:${itemId}`);
+
+const shareKey = (shared: Uint8Array, ephemeralPublic: Uint8Array, recipientPublic: Uint8Array): Uint8Array =>
+  hkdf(sha256, shared, concat(ephemeralPublic, recipientPublic), toBytes('rpbuddy:v1:share-key'), 32);
+
+/**
+ * "Sealed box": cifra una clave para que SOLO el dueño de la clave pública pueda abrirla. Se usa un par de
+ * claves efímero, así que ni quien cifra puede volver a abrirlo después. Va atado al reparto y al elemento.
+ */
+export function sealToPublicKey(
+  recipientPublicKey: string,
+  plaintext: Uint8Array,
+  context: { shareId: string; kind: SecretKind; itemId: string }
+): string {
+  const recipientPublic = fromBase64(recipientPublicKey);
+  const ephemeral = randomBytes(32);
+  const ephemeralPublic = x25519.getPublicKey(ephemeral);
+  const key = shareKey(x25519.getSharedSecret(ephemeral, recipientPublic), ephemeralPublic, recipientPublic);
+  const sealed = seal(key, plaintext, shareAad(context.shareId, context.kind, context.itemId));
+  return toBase64(concat(ephemeralPublic, fromBase64(sealed.nonce), fromBase64(sealed.ciphertext)));
+}
+
+export function openFromPrivateKey(
+  privateKey: Uint8Array,
+  sealedKey: string,
+  context: { shareId: string; kind: SecretKind; itemId: string }
+): Uint8Array {
+  const bytes = fromBase64(sealedKey);
+  if (bytes.length < 32 + 12 + 16) throw new DecryptionError();
+  const ephemeralPublic = bytes.subarray(0, 32);
+  const nonce = bytes.subarray(32, 44);
+  const ciphertext = bytes.subarray(44);
+  const recipientPublic = x25519.getPublicKey(privateKey);
+  const key = shareKey(x25519.getSharedSecret(privateKey, ephemeralPublic), ephemeralPublic, recipientPublic);
+  return open(key, { ciphertext: toBase64(ciphertext), nonce: toBase64(nonce) }, shareAad(context.shareId, context.kind, context.itemId));
+}
+
+/**
+ * Código de seguridad de una clave pública, para compararlo en persona o por otro canal y asegurarse de que
+ * la clave que devuelve el servidor es de quien se cree. Ej.: "A1B2-C3D4-E5F6".
+ */
+export function safetyCode(publicKey: string): string {
+  const digest = sha256(fromBase64(publicKey));
+  const hex = Array.from(digest.subarray(0, 6), (b: number) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  return hex.match(/.{4}/g)!.join('-');
+}
+
+function concat(...parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.length;
+  }
+  return out;
 }
 
 /** Huella con clave (HMAC): sirve para detectar cambios sin que el estado local permita adivinar la contraseña. */
