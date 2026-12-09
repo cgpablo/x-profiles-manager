@@ -3,6 +3,7 @@ import {
   changePassphrase as changeAccountPassphrase,
   dekStoreKey,
   decodeDek,
+  fetchAccountRole,
   encodeDek,
   fetchUserKeys,
   getSession,
@@ -16,7 +17,7 @@ import {
   unlockEncryption,
   unlockEncryptionWithRecoveryKey,
 } from '@xpm/sync';
-import type { UserKeysRow } from '@xpm/sync';
+import type { AccountRole, UserKeysRow } from '@xpm/sync';
 import type { DevicePlatform, SyncStatus } from '@xpm/sync';
 import { getPlatformAPI } from '../platform';
 import { resizeImage } from '../imageResize';
@@ -65,6 +66,13 @@ interface AuthContextValue {
    * hay que decidir qué hacer con ellos antes de dejarla pasar y sincronizar.
    */
   encryption: EncryptionApi;
+  /** Rol de la cuenta. `null` mientras no se conoce (y nunca ha iniciado sesión en este dispositivo) */
+  role: AccountRole | null;
+  /**
+   * Puede ver los ajustes avanzados. Sin Supabase en la compilación no hay cuentas ni roles, así que se
+   * permite. Es una comodidad de la interfaz, no una protección: esos ajustes son locales de cada dispositivo.
+   */
+  isAdmin: boolean;
   /** Clave de datos de la cuenta si este dispositivo la tiene (para compartir contraseñas). `null` si está bloqueado. */
   getDek: () => Uint8Array | null;
   ownership: 'pending' | 'ok' | 'conflict';
@@ -95,6 +103,8 @@ const AuthContext = createContext<AuthContextValue>({
     lock: async () => {},
     changePassphrase: async () => {},
   },
+  role: null,
+  isAdmin: true,
   getDek: () => null,
   ownership: 'ok',
   previousOwnerEmail: null,
@@ -170,6 +180,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       unsubscribe();
     };
   }, [configured]);
+
+  // Rol: se lee al iniciar sesión y se recuerda en el dispositivo para que, sin conexión, un admin no pierda sus ajustes
+  const [role, setRole] = useState<AccountRole | null>(null);
+  const roleUserId = user?.id;
+  useEffect(() => {
+    if (!roleUserId) {
+      setRole(null);
+      return;
+    }
+    const cacheKey = `rpbuddy.role.${roleUserId}`;
+    const cached = localStorage.getItem(cacheKey);
+    setRole(cached === 'admin' || cached === 'user' ? cached : null);
+    let cancelled = false;
+    fetchAccountRole(roleUserId).then(
+      (fresh) => {
+        if (cancelled) return;
+        localStorage.setItem(cacheKey, fresh);
+        setRole(fresh);
+      },
+      (error) => console.warn('No se pudo leer el rol de la cuenta', error)
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [roleUserId]);
 
   const [ownership, setOwnership] = useState<'pending' | 'ok' | 'conflict'>('pending');
   const [previousOwnerEmail, setPreviousOwnerEmail] = useState<string | null>(null);
@@ -370,6 +405,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       syncStatus,
       syncNow,
       encryption,
+      role,
+      isAdmin: !configured || role === 'admin',
       getDek,
       ownership,
       previousOwnerEmail,
@@ -377,7 +414,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signIn,
       signOut,
     }),
-    [configured, loading, user, syncStatus, syncNow, encryption, getDek, ownership, previousOwnerEmail, resolveOwnership, signIn, signOut]
+    [configured, loading, user, syncStatus, syncNow, encryption, role, getDek, ownership, previousOwnerEmail, resolveOwnership, signIn, signOut]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

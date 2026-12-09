@@ -46,7 +46,7 @@ interface SettingsProps {
 }
 
 export default function Settings({ folders, profiles, selectedFolderId, onSelectFolder, onSettingsChange, expandedFolders, onToggleFolder, expandedOthers, onToggleOthers, onGoToDashboard, onGoToFolders, onGoToCharacterHub, onGoToFreedcamp, onGoToPasswordManager, onGoToMailManager, activeStatuses = new Map(), onSettingsSaved, onBackupStart, onBackupSuccess, onBackupError }: SettingsProps) {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const platformAPI = usePlatformAPI();
   const caps = useCapabilities();
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -622,7 +622,7 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
           </div>
           )}
 
-{(caps.windowManagement || caps.openDirectory) && (
+{isAdmin && (caps.windowManagement || caps.openDirectory) && (
           <div className="settings-section">
             <h3>Platform Preferences</h3>
             

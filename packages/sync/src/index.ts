@@ -45,3 +45,5 @@ export {
   leaveShare,
 } from './sharing';
 export type { ShareDuration, Recipient, OutgoingShare, IncomingShare, ShareRequest } from './sharing';
+export { fetchAccountRole } from './account';
+export type { AccountRole } from './account';
