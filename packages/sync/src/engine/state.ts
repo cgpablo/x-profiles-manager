@@ -48,3 +48,8 @@ export function loadState(userId: string): SyncState {
 export function saveState(userId: string, state: SyncState): void {
   localStorage.setItem(keyFor(userId), JSON.stringify(state));
 }
+
+/** Olvida lo sincronizado de una cuenta: la próxima vez se trata como si nunca se hubiera sincronizado. */
+export function resetSyncState(userId: string): void {
+  localStorage.removeItem(keyFor(userId));
+}

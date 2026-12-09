@@ -6,3 +6,4 @@ export { registerDevice, getDeviceId } from './device';
 export type { DevicePlatform } from './device';
 export { SyncEngine } from './engine/engine';
 export type { LocalApi, SyncEngineOptions, SyncStatus } from './engine/engine';
+export { resetSyncState } from './engine/state';

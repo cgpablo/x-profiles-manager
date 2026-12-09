@@ -3,6 +3,7 @@ import {
   getSession,
   isSyncConfigured,
   onAuthChange,
+  resetSyncState,
   signInWithGoogle,
   signOut as signOutOfAccount,
   SyncEngine,
@@ -10,6 +11,7 @@ import {
 import type { DevicePlatform, SyncStatus } from '@xpm/sync';
 import { getPlatformAPI } from '../platform';
 import LoginScreen from '../components/LoginScreen';
+import AccountSwitchPrompt from '../components/AccountSwitchPrompt';
 
 export interface AccountUser {
   id: string;
@@ -27,6 +29,13 @@ interface AuthContextValue {
   /** Estado de la sincronización con la nube (solo con sesión iniciada) */
   syncStatus: SyncStatus | null;
   syncNow: () => Promise<void>;
+  /**
+   * Los datos de este dispositivo pertenecen a la cuenta con la que se iniciaron. Si inicia sesión otra,
+   * hay que decidir qué hacer con ellos antes de dejarla pasar y sincronizar.
+   */
+  ownership: 'pending' | 'ok' | 'conflict';
+  previousOwnerEmail: string | null;
+  resolveOwnership: (choice: 'clear' | 'keep') => Promise<void>;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -40,6 +49,9 @@ const AuthContext = createContext<AuthContextValue>({
   user: null,
   syncStatus: null,
   syncNow: async () => {},
+  ownership: 'ok',
+  previousOwnerEmail: null,
+  resolveOwnership: async () => {},
   signIn: async () => {},
   signOut: async () => {},
 });
@@ -63,6 +75,21 @@ const toUser = (session: { user: { id: string; email?: string; user_metadata?: R
     avatarUrl: (meta.avatar_url as string) ?? (meta.picture as string) ?? null,
   };
 };
+
+const OWNER_KEY = 'rpbuddy.dataOwner';
+const OWNER_EMAIL_KEY = 'rpbuddy.dataOwnerEmail';
+
+/** Vacía los datos locales de la cuenta anterior, incluidas contraseñas y correos (aún no se sincronizan). */
+async function clearLocalData(): Promise<void> {
+  const api = getPlatformAPI();
+  await api.system.clearAllData();
+  for (const password of await api.passwords.getAll().catch(() => [])) {
+    await api.passwords.delete(password.id).catch(() => {});
+  }
+  for (const mail of await api.mails.getAll().catch(() => [])) {
+    await api.mails.delete(mail.id).catch(() => {});
+  }
+}
 
 async function deviceInfo(): Promise<{ name: string; platform: DevicePlatform }> {
   const api = getPlatformAPI();
@@ -94,12 +121,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [configured]);
 
+  const [ownership, setOwnership] = useState<'pending' | 'ok' | 'conflict'>('pending');
+  const [previousOwnerEmail, setPreviousOwnerEmail] = useState<string | null>(null);
+
+  const userId = user?.id;
+  const userEmail = user?.email;
+  useEffect(() => {
+    if (!userId) {
+      setOwnership('pending');
+      return;
+    }
+    const owner = localStorage.getItem(OWNER_KEY);
+    // Sin dueño anterior son datos de antes de existir las cuentas: se adoptan
+    if (!owner || owner === userId) {
+      localStorage.setItem(OWNER_KEY, userId);
+      localStorage.setItem(OWNER_EMAIL_KEY, userEmail ?? '');
+      setOwnership('ok');
+    } else {
+      setPreviousOwnerEmail(localStorage.getItem(OWNER_EMAIL_KEY));
+      setOwnership('conflict');
+    }
+  }, [userId, userEmail]);
+
+  const resolveOwnership = useCallback(
+    async (choice: 'clear' | 'keep') => {
+      if (!userId) return;
+      if (choice === 'clear') await clearLocalData();
+      // Sea cual sea la elección, esta cuenta empieza sin historial de sincronización: así lo que falte
+      // en local no se interpreta como un borrado que habría que propagar a la nube.
+      resetSyncState(userId);
+      localStorage.setItem(OWNER_KEY, userId);
+      localStorage.setItem(OWNER_EMAIL_KEY, userEmail ?? '');
+      setOwnership('ok');
+    },
+    [userId, userEmail]
+  );
+
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const engineRef = useRef<SyncEngine | null>(null);
 
-  const userId = user?.id;
   useEffect(() => {
-    if (!userId) {
+    if (!userId || ownership !== 'ok') {
       setSyncStatus(null);
       return;
     }
@@ -124,7 +186,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       engineRef.current?.stop();
       engineRef.current = null;
     };
-  }, [userId]);
+  }, [userId, ownership]);
 
   const syncNow = useCallback(async () => {
     await engineRef.current?.syncNow();
@@ -139,8 +201,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ configured, loading, user, syncStatus, syncNow, signIn, signOut }),
-    [configured, loading, user, syncStatus, syncNow, signIn, signOut]
+    () => ({ configured, loading, user, syncStatus, syncNow, ownership, previousOwnerEmail, resolveOwnership, signIn, signOut }),
+    [configured, loading, user, syncStatus, syncNow, ownership, previousOwnerEmail, resolveOwnership, signIn, signOut]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
@@ -150,7 +212,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
  * iniciar sesión, así que la app se muestra igualmente.
  */
 export function AuthGate({ children }: { children: React.ReactNode }) {
-  const { configured, user } = useAuth();
-  if (!configured || user) return <>{children}</>;
-  return <LoginScreen />;
+  const { configured, user, ownership } = useAuth();
+  if (!configured) return <>{children}</>;
+  if (!user) return <LoginScreen />;
+  if (ownership === 'conflict') return <AccountSwitchPrompt />;
+  if (ownership === 'pending') return null;
+  return <>{children}</>;
 }
