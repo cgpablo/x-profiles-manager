@@ -165,3 +165,10 @@
   opacity: 0.6;
   cursor: wait;
 }
+
+.account-popover-note {
+  margin: 0 0 0.5rem;
+  color: var(--warning-text, #f59e0b);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}

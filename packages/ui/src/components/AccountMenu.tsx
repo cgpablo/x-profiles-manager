@@ -103,6 +103,12 @@ export default function AccountMenu() {
               Sync now
             </button>
           </div>
+          {!!syncStatus?.skippedImages && (
+            <p className="account-popover-note">
+              {syncStatus.skippedImages === 1 ? '1 profile image is' : `${syncStatus.skippedImages} profile images are`} not
+              synced (unsupported format or larger than 5 MB).
+            </p>
+          )}
           <button type="button" role="menuitem" className="account-popover-signout" onClick={handleSignOut} disabled={busy}>
             {busy ? 'Signing out…' : 'Sign out'}
           </button>

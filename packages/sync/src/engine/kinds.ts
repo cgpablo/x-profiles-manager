@@ -33,6 +33,8 @@ export interface Item {
 export interface KindContext {
   userId: string;
   deviceId: string;
+  /** `image_path` que corresponde a un perfil (la imagen local ya subida, o lo último que hay en la nube) */
+  imagePathFor?: (profile: BrowserProfile) => string | null;
 }
 
 export interface Kind {
@@ -162,7 +164,7 @@ const profilesKind = (withPin: boolean): Kind => ({
   pk: 'id',
   softDelete: true,
   singleton: false,
-  fromSnapshot: (snapshot) =>
+  fromSnapshot: (snapshot, ctx) =>
     snapshot.profiles.map((p: BrowserProfile) => {
       const folderIds = new Set(snapshot.folders.map((f) => f.id));
       return item(
@@ -173,6 +175,7 @@ const profilesKind = (withPin: boolean): Kind => ({
           color: p.color,
           icon: p.icon,
           x_account: p.xAccount || null,
+          image_path: ctx.imagePathFor?.(p) ?? null,
           // Una carpeta que ya no existe no se puede referenciar en la nube
           folder_id: p.folderId && folderIds.has(p.folderId) ? p.folderId : null,
           sort_order: p.orderIndex ?? null,
@@ -195,6 +198,7 @@ const profilesKind = (withPin: boolean): Kind => ({
         color: r.color,
         icon: r.icon,
         x_account: r.x_account ?? null,
+        image_path: r.image_path ?? null,
         folder_id: r.folder_id ?? null,
         sort_order: r.sort_order ?? null,
         starred: !!r.starred,
@@ -223,6 +227,8 @@ const profilesKind = (withPin: boolean): Kind => ({
           fcInfo: childrenToFc(i.children),
           // Sin la clave de cifrado en este dispositivo no se toca el PIN que haya en local
           ...('pin_password_id' in i.row ? { pinPasswordId: i.row.pin_password_id ?? undefined } : {}),
+          // La imagen ya está descargada en este dispositivo; si no se pudo descargar, se deja la que hubiera
+          ...('localImagePath' in i.extra ? { imagePath: i.extra.localImagePath ?? undefined } : {}),
         })
       )
     );

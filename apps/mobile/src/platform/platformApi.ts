@@ -164,6 +164,8 @@ export function createMobilePlatformApi(backend: Backend, files: MobileFiles): P
     sync: {
       getSnapshot: (options) => call(() => backend.sync.getSnapshot(options)),
       applyRemote: (changes) => call(() => backend.sync.applyRemote(changes)),
+      readImage: (path) => call(() => backend.sync.readImage(path)),
+      saveImage: (fileName, data) => call(() => backend.sync.saveImage(fileName, data)),
     },
 
     secureStore: createMobileSecureStore(),

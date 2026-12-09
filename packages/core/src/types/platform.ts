@@ -155,6 +155,8 @@ export interface PlatformAPI {
   sync: {
     getSnapshot: (options?: SyncSnapshotOptions) => Promise<SyncSnapshot>;
     applyRemote: (changes: SyncRemoteChanges) => Promise<void>;
+    readImage: (path: string) => Promise<Uint8Array | null>;
+    saveImage: (fileName: string, data: Uint8Array) => Promise<string>;
   };
 
   /**

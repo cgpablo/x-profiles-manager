@@ -35,7 +35,10 @@ export interface SyncSnapshotOptions {
 /** Campos de un perfil que viajan a la nube. El resto (rutas, sesión de X, extensiones...) es de cada dispositivo. */
 export type SyncedProfile = Pick<BrowserProfile, 'id' | 'name' | 'color' | 'icon' | 'createdAt'> &
   Partial<
-    Pick<BrowserProfile, 'xAccount' | 'folderId' | 'orderIndex' | 'starred' | 'label' | 'locked' | 'fcInfo' | 'pinPasswordId'>
+    Pick<
+      BrowserProfile,
+      'xAccount' | 'folderId' | 'orderIndex' | 'starred' | 'label' | 'locked' | 'fcInfo' | 'pinPasswordId' | 'imagePath'
+    >
   >;
 
 export interface SyncRemoteChanges {

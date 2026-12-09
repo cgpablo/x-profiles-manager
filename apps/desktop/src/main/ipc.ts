@@ -155,6 +155,11 @@ export function setupIpcHandlers(): void {
   // ====== SYNC HANDLERS ======
 
   handle('sync:getSnapshot', (options) => backend.sync.getSnapshot(options));
+  handle('sync:readImage', async (imagePath: string) => {
+    const bytes = await backend.sync.readImage(imagePath);
+    return bytes ? Uint8Array.from(bytes) : null;
+  });
+  handle('sync:saveImage', (fileName: string, data: Uint8Array) => backend.sync.saveImage(path.basename(fileName), data));
   handle('sync:applyRemote', async (changes) => {
     await backend.sync.applyRemote(changes);
     if (changes?.settings && 'theme' in changes.settings) applyNativeTheme(changes.settings.theme);

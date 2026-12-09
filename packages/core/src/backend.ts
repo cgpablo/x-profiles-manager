@@ -100,6 +100,10 @@ export interface Backend {
   sync: {
     getSnapshot(options?: SyncSnapshotOptions): Promise<SyncSnapshot>;
     applyRemote(changes: SyncRemoteChanges): Promise<void>;
+    /** Bytes de una imagen de perfil local, o `null` si no existe */
+    readImage(path: string): Promise<Uint8Array | null>;
+    /** Guarda una imagen que viene de la nube en el almacén local y devuelve su ruta (si ya estaba, la reutiliza) */
+    saveImage(fileName: string, data: Uint8Array): Promise<string>;
   };
   icons: {
     backup(filePath: string): Promise<string>;
@@ -350,6 +354,14 @@ export function createBackend(data: DataServices, launcher: BrowserLauncher, dep
     },
 
     sync: {
+      async readImage(path) {
+        return deps.assets.readFile(path);
+      },
+
+      async saveImage(fileName, data) {
+        return deps.assets.ensureIcon(fileName, data);
+      },
+
       async getSnapshot(options) {
         return {
           folders: data.folders.getAll(),

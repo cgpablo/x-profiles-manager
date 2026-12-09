@@ -8,6 +8,7 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import type { SyncRemoteChanges, SyncSnapshot, SyncSnapshotOptions } from '@xpm/core';
 import { DecryptionError } from '../crypto';
+import { ImageSync } from './images';
 import { getSupabase } from '../client';
 import { registerDevice } from '../device';
 import type { DevicePlatform } from '../device';
@@ -19,6 +20,8 @@ import type { PendingChange, SyncState } from './state';
 export interface LocalApi {
   getSnapshot(options?: SyncSnapshotOptions): Promise<SyncSnapshot>;
   applyRemote(changes: SyncRemoteChanges): Promise<void>;
+  readImage(path: string): Promise<Uint8Array | null>;
+  saveImage(fileName: string, data: Uint8Array): Promise<string>;
 }
 
 export interface SyncEngineOptions {
@@ -36,14 +39,16 @@ export type SyncStep = 'preparing' | 'downloading' | 'uploading';
 /** Qué ha movido un ciclo de sincronización, por tipo de dato. */
 export interface SyncActivity {
   at: number;
-  pushed: Partial<Record<KindKey, number>>;
-  pulled: Partial<Record<KindKey, number>>;
+  pushed: Partial<Record<KindKey | 'images', number>>;
+  pulled: Partial<Record<KindKey | 'images', number>>;
 }
 
 interface StatusBase {
   lastSyncedAt: number | null;
   /** Último ciclo que subió o bajó algo (los ciclos sin cambios no lo sustituyen) */
   lastActivity: SyncActivity | null;
+  /** Imágenes de perfil que no se sincronizan por su formato o tamaño */
+  skippedImages: number;
 }
 
 export type SyncStatus = StatusBase &
@@ -100,12 +105,13 @@ interface ChildJob {
 export class SyncEngine {
   private readonly sb: SupabaseClient = getSupabase();
   private readonly ctx: KindContext;
+  private readonly images: ImageSync;
   private kinds: Kind[];
   private dek: Uint8Array | null;
   /** Elementos de la nube que no se han podido descifrar en el último ciclo */
   private undecryptable = 0;
   private state: SyncState;
-  private status: SyncStatus = { state: 'idle', lastSyncedAt: null, lastActivity: null };
+  private status: SyncStatus = { state: 'idle', lastSyncedAt: null, lastActivity: null, skippedImages: 0 };
   private activity: Omit<SyncActivity, 'at'> = { pushed: {}, pulled: {} };
   private listeners = new Set<(status: SyncStatus) => void>();
   private running: Promise<void> | null = null;
@@ -124,7 +130,8 @@ export class SyncEngine {
 
   constructor(private readonly options: SyncEngineOptions) {
     this.state = loadState(options.userId);
-    this.ctx = { userId: options.userId, deviceId: '' };
+    this.images = new ImageSync(this.sb, options.userId, options.local);
+    this.ctx = { userId: options.userId, deviceId: '', imagePathFor: (profile) => this.images.imagePathFor(profile) };
     this.dek = options.dek ?? null;
     this.kinds = buildKinds(this.dek);
   }
@@ -240,7 +247,7 @@ export class SyncEngine {
     try {
       const kinds = this.kinds;
       const snapshot = await this.options.local.getSnapshot({ includeSecrets: kinds.some((k) => k.key === 'passwords') });
-      const hasChanges = this.detect(snapshot, kinds);
+      const hasChanges = this.detect(snapshot, kinds) || this.images.hasUnprocessed(snapshot.profiles);
       if (hasChanges) void this.syncNow();
     } catch {
       /* el siguiente ciclo lo reintenta */
@@ -268,8 +275,8 @@ export class SyncEngine {
   // ───────────────────────── Ciclo ─────────────────────────
 
   private async cycle(): Promise<void> {
-    const { lastSyncedAt, lastActivity } = this.status;
-    const syncing = (step: SyncStep) => this.setStatus({ state: 'syncing', step, lastSyncedAt, lastActivity });
+    const { lastSyncedAt, lastActivity, skippedImages } = this.status;
+    const syncing = (step: SyncStep) => this.setStatus({ state: 'syncing', step, lastSyncedAt, lastActivity, skippedImages });
     syncing('preparing');
     this.activity = { pushed: {}, pulled: {} };
     try {
@@ -284,6 +291,8 @@ export class SyncEngine {
       this.undecryptable = 0;
 
       let snapshot = await snap();
+      // Las imágenes nuevas se suben antes que la fila del perfil que las referencia
+      this.count('pushed', 'images', await this.images.upload(snapshot.profiles));
       this.detect(snapshot, kinds);
 
       syncing('downloading');
@@ -292,6 +301,7 @@ export class SyncEngine {
       await this.applyLocally(applied, kinds);
 
       snapshot = await snap();
+      this.count('pushed', 'images', await this.images.upload(snapshot.profiles));
       this.detect(snapshot, kinds);
 
       syncing('uploading');
@@ -301,32 +311,42 @@ export class SyncEngine {
       // Las hijas (enlaces a perfiles, etc.) van al final: ya existen todas las filas a las que apuntan
       await this.pushChildren(childJobs);
       await this.applyLocally(rejected, kinds);
+      await this.images.cleanup();
 
-      saveState(this.options.userId, this.state);
+      this.persist();
       const moved = [...Object.values(this.activity.pushed), ...Object.values(this.activity.pulled)].some((n) => (n ?? 0) > 0);
       const now = Date.now();
       const latest = moved ? { at: now, ...this.activity } : lastActivity;
+      const skipped = this.images.countSkipped(snapshot.profiles);
       if (this.undecryptable > 0) {
         this.setStatus({
           state: 'error',
           lastSyncedAt: now,
           lastActivity: latest,
+          skippedImages: skipped,
           message: `${this.undecryptable} elemento(s) cifrado(s) no se pueden descifrar con la clave de este dispositivo`,
         });
       } else {
-        this.setStatus({ state: 'idle', lastSyncedAt: now, lastActivity: latest });
+        this.setStatus({ state: 'idle', lastSyncedAt: now, lastActivity: latest, skippedImages: skipped });
       }
     } catch (error) {
-      saveState(this.options.userId, this.state);
+      this.persist();
       const message = error instanceof Error ? error.message : String(error);
       const offline = !navigator.onLine || /failed to fetch|network|load failed/i.test(message);
       this.setStatus(
-        offline ? { state: 'offline', lastSyncedAt, lastActivity } : { state: 'error', lastSyncedAt, lastActivity, message }
+        offline
+          ? { state: 'offline', lastSyncedAt, lastActivity, skippedImages }
+          : { state: 'error', lastSyncedAt, lastActivity, skippedImages, message }
       );
     }
   }
 
-  private count(kind: 'pushed' | 'pulled', key: KindKey, amount: number): void {
+  private persist(): void {
+    saveState(this.options.userId, this.state);
+    this.images.save();
+  }
+
+  private count(kind: 'pushed' | 'pulled', key: KindKey | 'images', amount: number): void {
     if (amount > 0) this.activity[kind][key] = (this.activity[kind][key] ?? 0) + amount;
   }
 
@@ -441,6 +461,7 @@ export class SyncEngine {
         throw error;
       }
       st.base[id] = { h: remote.h, c: remote.c, ts: remoteTs };
+      if (kind.key === 'profiles') this.images.index.byProfile[id] = remote.row.image_path ?? null;
       const local = items.get(id);
       if (!local || local.h !== remote.h || local.c !== remote.c) applied.upserts.push(remote);
     }
@@ -451,17 +472,20 @@ export class SyncEngine {
       folders: { upsert: [], removeIds: [] },
       profiles: { upsert: [], removeIds: [] },
     };
-    let any = false;
-    for (const kind of kinds) {
+    const touched = kinds.filter((kind) => {
       const a = applied.get(kind.key);
-      if (!a || (a.upserts.length === 0 && a.removeIds.length === 0)) continue;
+      return a && (a.upserts.length > 0 || a.removeIds.length > 0);
+    });
+    if (touched.length === 0) return;
+
+    // Las imágenes de los perfiles que llegan se descargan antes de aplicarlos (y de construir los cambios)
+    const profileUpserts = applied.get('profiles')?.upserts;
+    if (profileUpserts?.length) this.count('pulled', 'images', await this.images.materialize(profileUpserts));
+
+    for (const kind of touched) {
+      const a = applied.get(kind.key)!;
       kind.addToChanges(changes, a.upserts, a.removeIds);
-      any = true;
-    }
-    if (!any) return;
-    for (const kind of kinds) {
-      const a = applied.get(kind.key);
-      if (a) this.count('pulled', kind.key, a.upserts.length + a.removeIds.length);
+      this.count('pulled', kind.key, a.upserts.length + a.removeIds.length);
     }
     await this.options.local.applyRemote(changes);
     this.options.onLocalDataChanged?.();
@@ -506,6 +530,7 @@ export class SyncEngine {
         delete st.pending[id];
         this.rememberPushed(kind.table, id, p.ts);
         this.count('pushed', kind.key, 1);
+        if (kind.key === 'profiles') this.images.recordPushed(id, it.row.image_path ?? null);
         if (childrenChanged) childJobs.push({ kind, item: it, ts: p.ts });
       }
     }

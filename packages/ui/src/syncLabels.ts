@@ -5,6 +5,7 @@ const NAMES: Array<[keyof SyncActivity['pushed'], string, string]> = [
   ['mails', 'email', 'emails'],
   ['profiles', 'profile', 'profiles'],
   ['folders', 'folder', 'folders'],
+  ['images', 'image', 'images'],
 ];
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

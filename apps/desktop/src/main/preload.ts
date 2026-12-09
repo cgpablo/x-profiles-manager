@@ -130,6 +130,8 @@ const platformAPI: PlatformAPI = {
        sync: {
          getSnapshot: (options) => unwrapResponse(ipcRenderer.invoke('sync:getSnapshot', options)),
          applyRemote: (changes) => unwrapResponse(ipcRenderer.invoke('sync:applyRemote', changes)),
+         readImage: (imagePath) => unwrapResponse(ipcRenderer.invoke('sync:readImage', imagePath)),
+         saveImage: (fileName, data) => unwrapResponse(ipcRenderer.invoke('sync:saveImage', fileName, data)),
        },
        secureStore: {
          get: (key: string) => unwrapResponse(ipcRenderer.invoke('secure:get', key)),
