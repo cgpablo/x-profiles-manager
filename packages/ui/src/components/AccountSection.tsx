@@ -24,17 +24,19 @@ export default function AccountSection() {
   };
 
   return (
-    <div className="settings-section">
+    <div className="settings-section account-section">
       <h3>Account</h3>
       <div className="setting-item">
         <div className="info-item">
           <strong>Signed in as</strong>
           <span>{user.name ? `${user.name} (${user.email})` : user.email}</span>
         </div>
-        <button className="btn-secondary" onClick={handleSignOut} disabled={busy}>
-          {busy ? 'Signing out…' : 'Sign out'}
-        </button>
-        {error && <p className="section-description" role="alert" style={{ color: 'var(--danger-text)' }}>{error}</p>}
+        <div className="account-actions">
+          <button className="btn-secondary" onClick={handleSignOut} disabled={busy}>
+            {busy ? 'Signing out…' : 'Sign out'}
+          </button>
+        </div>
+        {error && <p className="account-error" role="alert">{error}</p>}
       </div>
     </div>
   );

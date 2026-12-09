@@ -220,6 +220,28 @@
   word-break: break-all;
 }
 
+.account-section .info-item {
+  gap: 1rem;
+  padding-top: 0;
+  border-bottom: none;
+}
+
+.account-section .info-item span {
+  text-align: right;
+  word-break: break-all;
+}
+
+.account-actions {
+  display: flex;
+  margin-top: 0.5rem;
+}
+
+.account-error {
+  margin: 0.75rem 0 0;
+  color: var(--danger-text);
+  font-size: 0.875rem;
+}
+
 .message {
   padding: 1rem;
   background: rgba(16, 185, 129, 0.1);
