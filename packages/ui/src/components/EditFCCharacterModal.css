@@ -195,10 +195,15 @@
   font-style: italic;
 }
 
-.fc-network-select {
+.fc-input.fc-network-select {
   flex: 0 0 auto;
   width: auto;
-  min-width: 90px;
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  padding: 0.45rem 0.5rem;
+  line-height: normal;
+  font-size: 0.875rem;
   cursor: pointer;
 }
 
