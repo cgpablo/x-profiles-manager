@@ -6,6 +6,7 @@ export { registerDevice, getDeviceId } from './device';
 export type { DevicePlatform } from './device';
 export { SyncEngine } from './engine/engine';
 export type { LocalApi, SyncEngineOptions, SyncStatus, SyncActivity, SyncStep } from './engine/engine';
+export type { ImageResizer, ResizedImage } from './engine/images';
 export { resetSyncState } from './engine/state';
 export {
   createUserKeys,

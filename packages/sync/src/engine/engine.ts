@@ -9,6 +9,7 @@ import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import type { SyncRemoteChanges, SyncSnapshot, SyncSnapshotOptions } from '@xpm/core';
 import { DecryptionError } from '../crypto';
 import { ImageSync } from './images';
+import type { ImageResizer } from './images';
 import { getSupabase } from '../client';
 import { registerDevice } from '../device';
 import type { DevicePlatform } from '../device';
@@ -30,6 +31,8 @@ export interface SyncEngineOptions {
   local: LocalApi;
   /** Clave de datos de la cuenta, si este dispositivo la tiene: sin ella contraseñas y correos no se sincronizan */
   dek?: Uint8Array | null;
+  /** Reduce las imágenes de perfil antes de subirlas, para ahorrar cuota. Sin él se suben tal cual */
+  resizeImage?: ImageResizer;
   /** Se llama tras aplicar en local cambios que vienen de la nube, para que la UI se recargue */
   onLocalDataChanged?: () => void;
 }
@@ -47,7 +50,7 @@ interface StatusBase {
   lastSyncedAt: number | null;
   /** Último ciclo que subió o bajó algo (los ciclos sin cambios no lo sustituyen) */
   lastActivity: SyncActivity | null;
-  /** Imágenes de perfil que no se sincronizan por su formato o tamaño */
+  /** Imágenes de perfil que no se sincronizan (fichero ausente o que no se ha podido convertir) */
   skippedImages: number;
 }
 
@@ -130,7 +133,7 @@ export class SyncEngine {
 
   constructor(private readonly options: SyncEngineOptions) {
     this.state = loadState(options.userId);
-    this.images = new ImageSync(this.sb, options.userId, options.local);
+    this.images = new ImageSync(this.sb, options.userId, options.local, options.resizeImage);
     this.ctx = { userId: options.userId, deviceId: '', imagePathFor: (profile) => this.images.imagePathFor(profile) };
     this.dek = options.dek ?? null;
     this.kinds = buildKinds(this.dek);

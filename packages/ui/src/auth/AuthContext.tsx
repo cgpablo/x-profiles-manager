@@ -19,6 +19,7 @@ import {
 import type { UserKeysRow } from '@xpm/sync';
 import type { DevicePlatform, SyncStatus } from '@xpm/sync';
 import { getPlatformAPI } from '../platform';
+import { resizeImage } from '../imageResize';
 import LoginScreen from '../components/LoginScreen';
 import AccountSwitchPrompt from '../components/AccountSwitchPrompt';
 
@@ -316,6 +317,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         device,
         local: getPlatformAPI().sync,
         dek: dekRef.current,
+        resizeImage,
         onLocalDataChanged: () => window.dispatchEvent(new Event(DATA_SYNCED_EVENT)),
       });
       engineRef.current = engine;

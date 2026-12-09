@@ -23,6 +23,24 @@ const MIME_BY_EXT: Record<string, string> = {
   gif: 'image/gif',
 };
 
+export interface ResizedImage {
+  bytes: Uint8Array;
+  mime: string;
+}
+
+/**
+ * Reduce o convierte una imagen antes de subirla. Devuelve `null` si hay que usar la original tal cual
+ * (ya es pequeña, no mejora, o no se puede decodificar). Lo aporta la plataforma, que es quien tiene el decodificador.
+ */
+export type ImageResizer = (bytes: Uint8Array, mime: string) => Promise<ResizedImage | null>;
+
+const EXT_BY_MIME: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+
 export interface ImageLocalApi {
   readImage(path: string): Promise<Uint8Array | null>;
   saveImage(fileName: string, data: Uint8Array): Promise<string>;
@@ -75,7 +93,8 @@ export class ImageSync {
   constructor(
     private readonly sb: SupabaseClient,
     private readonly userId: string,
-    private readonly local: ImageLocalApi
+    private readonly local: ImageLocalApi,
+    private readonly resize?: ImageResizer
   ) {
     this.index = loadImageIndex(userId);
   }
@@ -110,11 +129,23 @@ export class ImageSync {
       if (!imagePath || this.index.byLocal[imagePath] || seen.has(imagePath)) continue;
       seen.add(imagePath);
 
-      const ext = extOf(imagePath);
-      const mime = MIME_BY_EXT[ext];
-      const bytes = mime ? await this.local.readImage(imagePath) : null;
+      const original = await this.local.readImage(imagePath);
+      let ext = extOf(imagePath);
+      let mime: string | undefined = MIME_BY_EXT[ext];
+      let bytes = original;
+
+      if (bytes && bytes.length > 0 && this.resize) {
+        // Reduce lo grande y convierte lo que Storage no admite (p. ej. bmp); `null` = usar la original
+        const resized = await this.resize(bytes, mime ?? 'application/octet-stream').catch(() => null);
+        if (resized && resized.bytes.length > 0 && EXT_BY_MIME[resized.mime]) {
+          bytes = resized.bytes;
+          mime = resized.mime;
+          ext = EXT_BY_MIME[resized.mime];
+        }
+      }
+
       if (!mime || !bytes || bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) {
-        // Formato no admitido, demasiado grande o fichero que ya no existe: no se sincroniza
+        // Formato que no se pudo convertir, demasiado grande o fichero que ya no existe: no se sincroniza
         console.warn(`La imagen ${imagePath} no se sincroniza (formato, tamaño o fichero no válidos)`);
         this.index.byLocal[imagePath] = { remote: null, skipped: true };
         continue;
