@@ -41,6 +41,31 @@
   text-transform: uppercase;
 }
 
+.char-info-toolbar {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.char-info-add-btn {
+  background: transparent;
+  color: var(--text-secondary);
+  border: none;
+  border-right: 1px solid var(--border);
+  padding: 0.3rem 0.7rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.char-info-add-btn:hover {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
 .char-info-close-btn {
   background: none;
   border: none;
@@ -48,7 +73,7 @@
   font-size: 1.2rem;
   cursor: pointer;
   line-height: 1;
-  padding: 0 0.25rem;
+  padding: 0.2rem 0.6rem;
   transition: color 0.15s;
 }
 
@@ -67,24 +92,4 @@
   margin: 0;
   padding: 0.5rem 0;
   text-align: center;
-}
-
-.char-info-actions {
-  display: flex;
-  justify-content: flex-end;
-  padding: 0.75rem 1.25rem 1rem;
-}
-
-.char-info-add-btn {
-  background: var(--primary);
-  color: #fff;
-  border: none;
-  border-radius: 6px;
-  padding: 0.45rem 0.9rem;
-  font-size: 0.85rem;
-  cursor: pointer;
-}
-
-.char-info-add-btn:hover {
-  filter: brightness(1.1);
 }

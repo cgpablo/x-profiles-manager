@@ -60,7 +60,14 @@ export default function CharacterInfoModal({ profile: initialProfile, onClose }:
 
         <div className="char-info-header">
           <h3 className="char-info-title">{profile.name.toUpperCase()} INFO</h3>
-          <button className="char-info-close-btn" onClick={onClose} aria-label="Close">×</button>
+          <div className="char-info-toolbar">
+            {!profile.sharedFrom && (
+              <button className="char-info-add-btn" onClick={() => setEditing(true)}>
+                + Add sources
+              </button>
+            )}
+            <button className="char-info-close-btn" onClick={onClose} aria-label="Close">×</button>
+          </div>
         </div>
 
         <div className="char-info-body">
@@ -126,14 +133,6 @@ export default function CharacterInfoModal({ profile: initialProfile, onClose }:
             </div>
           )}
         </div>
-
-        {!profile.sharedFrom && (
-          <div className="char-info-actions">
-            <button className="char-info-add-btn" onClick={() => setEditing(true)}>
-              + Add sources
-            </button>
-          </div>
-        )}
 
       </div>
     </div>,
