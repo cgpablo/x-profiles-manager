@@ -107,6 +107,8 @@ function App() {
       return !collapsed;
     });
   const searchInputRef = useRef<HTMLInputElement>(null);
+  // true solo mientras la tecla global enfoca el buscador (el onFocus se ejecuta dentro de esa llamada)
+  const selectedByShortcutRef = useRef(false);
 
 
   // Order state — no initialization guard: every drag immediately shows the 💾 button
@@ -220,7 +222,15 @@ function App() {
         if (e.key.length !== 1) return; // only single printable characters
         const tag = (document.activeElement as HTMLElement)?.tagName?.toLowerCase();
         if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-        searchInputRef.current?.focus();
+        const input = searchInputRef.current;
+        if (!input) return;
+        // El navegador escribe este carácter en el buscador justo después de este evento. Si ya había texto, se
+        // selecciona AHORA, antes de que se escriba, para que el carácter lo sustituya. Si se dejara al onFocus
+        // (que selecciona un frame después), seleccionaría también este carácter y el siguiente lo borraría.
+        selectedByShortcutRef.current = true;
+        input.focus();
+        input.select();
+        selectedByShortcutRef.current = false;
       };
       document.addEventListener('keydown', handleKeyDown);
       return () => document.removeEventListener('keydown', handleKeyDown);
@@ -537,7 +547,9 @@ function App() {
                    // Al volver al buscador se selecciona lo que hubiera, para sustituirlo escribiendo.
                    // En el siguiente frame: si no, el clic que enfoca coloca el cursor y anula la selección
                    const input = e.currentTarget;
-                   requestAnimationFrame(() => input.select());
+                   // Si el foco lo ha puesto la tecla global, la selección ya está hecha (y hacerla otra vez aquí,
+                   // un frame después, borraría la primera letra escrita)
+                   if (!selectedByShortcutRef.current) requestAnimationFrame(() => input.select());
                    if (!searchQuery.trim()) {
                      setView('folders');
                      setSelectedFolderId(null);
