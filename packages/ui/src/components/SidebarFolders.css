@@ -700,6 +700,14 @@
   background: #dc2626;
 }
 
+.context-menu-submenu button {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  width: 100%;
+  text-align: left;
+}
+
 .context-menu-face {
   display: inline-block;
   min-width: 18px;
@@ -707,7 +715,10 @@
   text-align: center;
 }
 
-.context-menu-item-current {
+.context-menu-item-current,
+/* Gana a `.context-menu button:last-child`, que dejaría en gris la opción actual cuando es la última */
+.context-menu .context-menu-item.context-menu-item-current,
+.context-menu-submenu .context-menu-item.context-menu-item-current {
   font-weight: 600;
   color: var(--primary);
 }
@@ -734,6 +745,9 @@
 .context-menu-submenu {
   position: absolute;
   top: -1px;
+  /* Una columna: sin esto los botones se colocan uno al lado del otro en menús cuyos botones no son de bloque */
+  display: flex;
+  flex-direction: column;
   min-width: 130px;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
@@ -753,6 +767,11 @@
 /* ProfileTab.css también define .profile-context-menu con overflow: hidden y gana por orden: este selector pesa más.
    El menú de la barra lateral necesita dejar salir su submenú de etiquetas. */
 .profile-context-menu.profile-context-menu-has-submenu {
+  overflow: visible;
+}
+
+/* El menú de carpeta también tiene el submenú "Label": no puede cortarlo */
+.context-menu.context-menu-has-submenu {
   overflow: visible;
 }
 

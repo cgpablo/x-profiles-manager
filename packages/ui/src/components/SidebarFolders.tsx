@@ -51,6 +51,7 @@ import { useCapabilities } from '../hooks/usePlatformAPI';
 /** Anchos aproximados del menú de perfil y de su submenú de etiquetas: el submenú se abre a la derecha, salvo que no quepa en pantalla */
 const PROFILE_MENU_WIDTH = 160;
 const LABEL_SUBMENU_WIDTH = 150;
+const FOLDER_MENU_WIDTH = 160;
 
 export default function SidebarFolders({
   folders,
@@ -130,7 +131,7 @@ export default function SidebarFolders({
   useEffect(() => {
     setMoveSectionExpanded(false);
     setLabelSubmenuOpen(false);
-  }, [profileContextMenu]);
+  }, [profileContextMenu, showContextMenu]);
 
   // Close context menu on click outside
   useEffect(() => {
@@ -932,7 +933,7 @@ export default function SidebarFolders({
        {/* Folder Context Menu - Rendered via Portal to avoid overflow clipping */}
        {showContextMenu && createPortal(
         <div
-          className="context-menu"
+          className="context-menu context-menu-has-submenu"
           style={{
             left: `${contextMenuPos.x}px`,
             top: `${contextMenuPos.y}px`,
@@ -1018,28 +1019,46 @@ export default function SidebarFolders({
             {showContextMenu !== 'ungrouped' && (
               <>
                 <div className="context-menu-label">Folder</div>
-                {PROFILE_LABELS.map(({ id, name }) => {
+                {(() => {
                   const folder = folders.find((f) => f.id === showContextMenu);
-                  const current = !!folder && folderLabelOf(folder) === id;
+                  if (!folder) return null;
                   return (
-                    <button
-                      key={id}
-                      className={`context-menu-item${current ? ' context-menu-item-current' : ''}`}
-                      title={`Mark the folder as ${name.toLowerCase()}`}
-                      onClick={() => {
-                        if (folder && !current) {
-                          getPlatformAPI()
-                            .folders.update(folder.id, { label: id })
-                            .then(notifyLocalDataChanged)
-                            .catch(console.error);
-                        }
-                        setShowContextMenu(null);
-                      }}
+                    <div
+                      className="context-menu-submenu-wrap"
+                      onMouseEnter={() => setLabelSubmenuOpen(true)}
+                      onMouseLeave={() => setLabelSubmenuOpen(false)}
                     >
-                      <span className="context-menu-face">{LABEL_FACE[id]}</span> {name}
-                    </button>
+                      <button
+                        className="context-menu-item context-menu-submenu-trigger"
+                        onClick={(e) => { e.stopPropagation(); setLabelSubmenuOpen((open) => !open); }}
+                      >
+                        <Tag size={12} weight="Outline" /> Label
+                        <span className="context-menu-submenu-arrow"><ChevronDown size={12} weight="Outline" /></span>
+                      </button>
+                      {labelSubmenuOpen && (
+                        <div className={`context-menu-submenu ${contextMenuPos.x + FOLDER_MENU_WIDTH + LABEL_SUBMENU_WIDTH > window.innerWidth ? 'context-menu-submenu-left' : 'context-menu-submenu-right'}`}>
+                          {PROFILE_LABELS.map(({ id, name }) => (
+                            <button
+                              key={id}
+                              className={`context-menu-item${folderLabelOf(folder) === id ? ' context-menu-item-current' : ''}`}
+                              onClick={() => {
+                                if (folderLabelOf(folder) !== id) {
+                                  getPlatformAPI()
+                                    .folders.update(folder.id, { label: id })
+                                    .then(notifyLocalDataChanged)
+                                    .catch(console.error);
+                                }
+                                setShowContextMenu(null);
+                              }}
+                            >
+                              <span className="context-menu-face">{LABEL_FACE[id]}</span> {name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   );
-                })}
+                })()}
                 <button
                   className="context-menu-item"
                   onClick={() => {
