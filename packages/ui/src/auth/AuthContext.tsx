@@ -9,6 +9,7 @@ import {
 } from '@xpm/sync';
 import type { DevicePlatform } from '@xpm/sync';
 import { getPlatformAPI } from '../platform';
+import LoginScreen from '../components/LoginScreen';
 
 export interface AccountUser {
   id: string;
@@ -100,4 +101,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(() => ({ configured, loading, user, signIn, signOut }), [configured, loading, user, signIn, signOut]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+/**
+ * Solo deja pasar a la app con sesión iniciada. Sin Supabase en la compilación no hay cuenta a la que
+ * iniciar sesión, así que la app se muestra igualmente.
+ */
+export function AuthGate({ children }: { children: React.ReactNode }) {
+  const { configured, user } = useAuth();
+  if (!configured || user) return <>{children}</>;
+  return <LoginScreen />;
 }

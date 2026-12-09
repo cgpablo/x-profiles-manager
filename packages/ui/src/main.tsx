@@ -9,7 +9,7 @@ import './index.css';
 import './theme.css';
 import './counters.css';
 import { initTheme } from './theme';
-import { AuthProvider } from './auth/AuthContext';
+import { AuthGate, AuthProvider } from './auth/AuthContext';
 
 initTheme();
 
@@ -17,7 +17,9 @@ const root = ReactDOM.createRoot(document.getElementById('root')!);
 root.render(
   <React.StrictMode>
     <AuthProvider>
-      <App />
+      <AuthGate>
+        <App />
+      </AuthGate>
     </AuthProvider>
   </React.StrictMode>
 );
