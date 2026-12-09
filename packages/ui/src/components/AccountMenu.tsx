@@ -5,19 +5,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SyncStatus } from '@xpm/sync';
 import { useAuth } from '../auth/AuthContext';
+import { describeStep, timeAgo } from '../syncLabels';
 import type { AccountUser } from '../auth/AuthContext';
 import './AccountMenu.css';
 
 function describeSync(status: SyncStatus | null): string {
   if (!status) return '';
-  if (status.state === 'syncing') return 'Syncing…';
+  if (status.state === 'syncing') return describeStep(status);
   if (status.state === 'offline') return 'Offline: changes will sync when you reconnect';
   if (status.state === 'error') return `Sync error: ${status.message}`;
   if (!status.lastSyncedAt) return 'Not synced yet';
-  const seconds = Math.max(0, Math.round((Date.now() - status.lastSyncedAt) / 1000));
-  if (seconds < 60) return 'Synced just now';
-  const minutes = Math.round(seconds / 60);
-  return minutes < 60 ? `Synced ${minutes} min ago` : `Synced ${Math.round(minutes / 60)} h ago`;
+  return `Synced ${timeAgo(status.lastSyncedAt)}`;
 }
 
 function Avatar({ user, large }: { user: AccountUser; large?: boolean }) {

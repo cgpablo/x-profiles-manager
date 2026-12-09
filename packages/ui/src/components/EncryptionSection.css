@@ -110,3 +110,56 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+.spinner {
+  display: inline-block;
+  flex: none;
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 2px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: rpbuddy-spin 0.8s linear infinite;
+}
+
+@keyframes rpbuddy-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sync-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0.75rem;
+  padding: 0.7rem 0.9rem;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.sync-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.sync-progress-check {
+  flex: none;
+  width: 0.9rem;
+  color: var(--success-text, #10b981);
+  font-weight: 700;
+  text-align: center;
+}
+
+.sync-progress-error .sync-progress-check {
+  color: var(--danger-text);
+}
+
+.sync-progress-detail {
+  margin-left: 1.5rem;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}

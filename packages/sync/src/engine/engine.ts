@@ -31,11 +31,28 @@ export interface SyncEngineOptions {
   onLocalDataChanged?: () => void;
 }
 
-export type SyncStatus =
-  | { state: 'idle'; lastSyncedAt: number | null }
-  | { state: 'syncing'; lastSyncedAt: number | null }
-  | { state: 'offline'; lastSyncedAt: number | null }
-  | { state: 'error'; lastSyncedAt: number | null; message: string };
+export type SyncStep = 'preparing' | 'downloading' | 'uploading';
+
+/** Qué ha movido un ciclo de sincronización, por tipo de dato. */
+export interface SyncActivity {
+  at: number;
+  pushed: Partial<Record<KindKey, number>>;
+  pulled: Partial<Record<KindKey, number>>;
+}
+
+interface StatusBase {
+  lastSyncedAt: number | null;
+  /** Último ciclo que subió o bajó algo (los ciclos sin cambios no lo sustituyen) */
+  lastActivity: SyncActivity | null;
+}
+
+export type SyncStatus = StatusBase &
+  (
+    | { state: 'idle' }
+    | { state: 'syncing'; step: SyncStep }
+    | { state: 'offline' }
+    | { state: 'error'; message: string }
+  );
 
 const PAGE_SIZE = 1000;
 const PUSH_CHUNK = 100;
@@ -88,7 +105,8 @@ export class SyncEngine {
   /** Elementos de la nube que no se han podido descifrar en el último ciclo */
   private undecryptable = 0;
   private state: SyncState;
-  private status: SyncStatus = { state: 'idle', lastSyncedAt: null };
+  private status: SyncStatus = { state: 'idle', lastSyncedAt: null, lastActivity: null };
+  private activity: Omit<SyncActivity, 'at'> = { pushed: {}, pulled: {} };
   private listeners = new Set<(status: SyncStatus) => void>();
   private running: Promise<void> | null = null;
   private rerun = false;
@@ -250,8 +268,10 @@ export class SyncEngine {
   // ───────────────────────── Ciclo ─────────────────────────
 
   private async cycle(): Promise<void> {
-    const lastSyncedAt = this.status.lastSyncedAt;
-    this.setStatus({ state: 'syncing', lastSyncedAt });
+    const { lastSyncedAt, lastActivity } = this.status;
+    const syncing = (step: SyncStep) => this.setStatus({ state: 'syncing', step, lastSyncedAt, lastActivity });
+    syncing('preparing');
+    this.activity = { pushed: {}, pulled: {} };
     try {
       if (!this.deviceRegistered) {
         this.ctx.deviceId = await registerDevice(this.options.userId, this.options.device);
@@ -266,6 +286,7 @@ export class SyncEngine {
       let snapshot = await snap();
       this.detect(snapshot, kinds);
 
+      syncing('downloading');
       const applied = new Map<KindKey, Applied>();
       for (const kind of kinds) applied.set(kind.key, await this.pull(kind));
       await this.applyLocally(applied, kinds);
@@ -273,6 +294,7 @@ export class SyncEngine {
       snapshot = await snap();
       this.detect(snapshot, kinds);
 
+      syncing('uploading');
       const rejected = new Map<KindKey, Applied>();
       const childJobs: ChildJob[] = [];
       for (const kind of kinds) rejected.set(kind.key, await this.push(kind, childJobs));
@@ -281,21 +303,31 @@ export class SyncEngine {
       await this.applyLocally(rejected, kinds);
 
       saveState(this.options.userId, this.state);
+      const moved = [...Object.values(this.activity.pushed), ...Object.values(this.activity.pulled)].some((n) => (n ?? 0) > 0);
+      const now = Date.now();
+      const latest = moved ? { at: now, ...this.activity } : lastActivity;
       if (this.undecryptable > 0) {
         this.setStatus({
           state: 'error',
-          lastSyncedAt: Date.now(),
+          lastSyncedAt: now,
+          lastActivity: latest,
           message: `${this.undecryptable} elemento(s) cifrado(s) no se pueden descifrar con la clave de este dispositivo`,
         });
       } else {
-        this.setStatus({ state: 'idle', lastSyncedAt: Date.now() });
+        this.setStatus({ state: 'idle', lastSyncedAt: now, lastActivity: latest });
       }
     } catch (error) {
       saveState(this.options.userId, this.state);
       const message = error instanceof Error ? error.message : String(error);
       const offline = !navigator.onLine || /failed to fetch|network|load failed/i.test(message);
-      this.setStatus(offline ? { state: 'offline', lastSyncedAt } : { state: 'error', lastSyncedAt, message });
+      this.setStatus(
+        offline ? { state: 'offline', lastSyncedAt, lastActivity } : { state: 'error', lastSyncedAt, lastActivity, message }
+      );
     }
+  }
+
+  private count(kind: 'pushed' | 'pulled', key: KindKey, amount: number): void {
+    if (amount > 0) this.activity[kind][key] = (this.activity[kind][key] ?? 0) + amount;
   }
 
   // ───────────────────────── Detección de cambios locales ─────────────────────────
@@ -427,6 +459,10 @@ export class SyncEngine {
       any = true;
     }
     if (!any) return;
+    for (const kind of kinds) {
+      const a = applied.get(kind.key);
+      if (a) this.count('pulled', kind.key, a.upserts.length + a.removeIds.length);
+    }
     await this.options.local.applyRemote(changes);
     this.options.onLocalDataChanged?.();
   }
@@ -469,6 +505,7 @@ export class SyncEngine {
         st.base[id] = { h: it.h, c: childrenChanged ? (known?.c ?? '') : it.c, ts: p.ts };
         delete st.pending[id];
         this.rememberPushed(kind.table, id, p.ts);
+        this.count('pushed', kind.key, 1);
         if (childrenChanged) childJobs.push({ kind, item: it, ts: p.ts });
       }
     }
@@ -485,6 +522,7 @@ export class SyncEngine {
         delete st.base[id];
         delete st.pending[id];
         this.rememberPushed(kind.table, id, p.ts);
+        this.count('pushed', kind.key, 1);
       }
     }
 

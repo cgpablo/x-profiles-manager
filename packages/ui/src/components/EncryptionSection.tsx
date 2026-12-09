@@ -4,8 +4,10 @@
 
 import { useState } from 'react';
 import { MIN_PASSPHRASE_LENGTH } from '@xpm/sync';
+import type { SyncStatus } from '@xpm/sync';
 import { useAuth } from '../auth/AuthContext';
 import { useCapabilities } from '../hooks/usePlatformAPI';
+import { describeStep, summarizeActivity, timeAgo } from '../syncLabels';
 import './EncryptionSection.css';
 
 type Dialog = 'setup' | 'recovery-key' | 'change' | 'use-recovery' | null;
@@ -60,6 +62,69 @@ function PassphraseField({
   );
 }
 
+function Spinner() {
+  return <span className="spinner" aria-hidden="true" />;
+}
+
+/**
+ * Qué está pasando con la sincronización, en directo. Con `since` solo se da por hecho un ciclo terminado
+ * después de ese instante (para no enseñar como "listo" un ciclo anterior a lo que se acaba de activar).
+ */
+function SyncProgress({
+  status,
+  since,
+  idleLabel,
+  onRetry,
+}: {
+  status: SyncStatus | null;
+  since?: number;
+  idleLabel: string;
+  onRetry?: () => void;
+}) {
+  const finished = status && status.state === 'idle' && (!since || (status.lastSyncedAt ?? 0) >= since);
+  const summary = status ? summarizeActivity(status.lastActivity && (!since || status.lastActivity.at >= since) ? status.lastActivity : null) : '';
+
+  if (!status || (!finished && status.state !== 'error' && status.state !== 'offline')) {
+    return (
+      <div className="sync-progress" role="status">
+        <div className="sync-progress-row">
+          <Spinner />
+          <span>{status?.state === 'syncing' ? describeStep(status) : 'Starting…'}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (status.state === 'error' || status.state === 'offline') {
+    return (
+      <div className="sync-progress sync-progress-error" role="alert">
+        <div className="sync-progress-row">
+          <span className="sync-progress-check">!</span>
+          <span>{status.state === 'offline' ? 'You are offline. It will sync when you reconnect.' : status.message}</span>
+        </div>
+        {onRetry && (
+          <div className="encryption-actions" style={{ marginTop: 0 }}>
+            <button className="btn-secondary" onClick={onRetry}>Try again</button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="sync-progress" role="status">
+      <div className="sync-progress-row">
+        <span className="sync-progress-check">✓</span>
+        <span>{idleLabel}</span>
+      </div>
+      <div className="sync-progress-detail">
+        {summary ? `${summary} · ` : ''}
+        {timeAgo(status.lastSyncedAt)}
+      </div>
+    </div>
+  );
+}
+
 function Modal({ title, onClose, busy, children, footer }: {
   title: string;
   onClose?: () => void;
@@ -81,7 +146,7 @@ function Modal({ title, onClose, busy, children, footer }: {
 }
 
 export default function EncryptionSection() {
-  const { user, encryption } = useAuth();
+  const { user, encryption, syncStatus, syncNow } = useAuth();
   const caps = useCapabilities();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busy, setBusy] = useState(false);
@@ -94,6 +159,7 @@ export default function EncryptionSection() {
   const [recoveryKey, setRecoveryKey] = useState('');
   const [acknowledged, setAcknowledged] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [enabledAt, setEnabledAt] = useState(0);
 
   if (!user || encryption.state === 'unknown') return null;
 
@@ -130,7 +196,9 @@ export default function EncryptionSection() {
 
   const handleEnable = () =>
     run(async () => {
+      const startedAt = Date.now();
       const key = await encryption.enable(passphrase);
+      setEnabledAt(startedAt);
       setRecoveryKey(key);
       setPassphrase('');
       setConfirm('');
@@ -204,7 +272,7 @@ export default function EncryptionSection() {
           </div>
           <div className="encryption-actions">
             <button className="btn-primary" onClick={handleUnlock} disabled={busy || !current}>
-              {busy ? 'Unlocking…' : 'Unlock'}
+              {busy ? 'Unlocking (this takes a few seconds)…' : 'Unlock'}
             </button>
             <button className="btn-secondary" onClick={() => setDialog('use-recovery')} disabled={busy}>
               Use recovery key
@@ -217,8 +285,9 @@ export default function EncryptionSection() {
       {encryption.state === 'unlocked' && (
         <div className="setting-item">
           <div className="encryption-status">
-            <span className="encryption-dot encryption-dot-on" /> Syncing passwords and emails
+            <span className="encryption-dot encryption-dot-on" /> Encrypted sync is on
           </div>
+          <SyncProgress status={syncStatus} idleLabel="Passwords and emails are up to date" onRetry={() => void syncNow()} />
           {!encryption.persisted && (
             <p className="encryption-hint">
               This device cannot store the key securely, so you will be asked for the passphrase again next time.
@@ -262,7 +331,15 @@ export default function EncryptionSection() {
             <PassphraseField label="Repeat passphrase" value={confirm} onChange={setConfirm} />
           </div>
           {passphrase && passphraseProblem && <p className="encryption-hint">{passphraseProblem}</p>}
-          {busy && <p className="encryption-hint">This takes a few seconds on purpose: it protects against guessing.</p>}
+          {busy && (
+            <div className="sync-progress" role="status">
+              <div className="sync-progress-row">
+                <Spinner />
+                <span>Creating your encryption keys…</span>
+              </div>
+              <div className="sync-progress-detail">This takes a few seconds on purpose: it protects against guessing.</div>
+            </div>
+          )}
           {error && <p className="encryption-error" role="alert">{error}</p>}
         </Modal>
       )}
@@ -277,6 +354,18 @@ export default function EncryptionSection() {
             </button>
           }
         >
+          <div className="sync-progress">
+            <div className="sync-progress-row">
+              <span className="sync-progress-check">✓</span>
+              <span>Encryption keys created</span>
+            </div>
+          </div>
+          <SyncProgress
+            status={syncStatus}
+            since={enabledAt}
+            idleLabel="Passwords and emails encrypted and synced"
+            onRetry={() => void syncNow()}
+          />
           <p>
             If you forget your passphrase, this key is the <strong>only</strong> way to get your passwords back. It is
             shown just once. Store it somewhere safe, like a password manager or a printed copy.
