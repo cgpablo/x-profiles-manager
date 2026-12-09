@@ -197,14 +197,20 @@
 
 .fc-input.fc-network-select {
   flex: 0 0 auto;
-  width: auto;
-  min-width: 0;
+  align-self: stretch;
+  box-sizing: border-box;
+  width: 5.2rem;
   height: auto;
   margin: 0;
-  padding: 0.45rem 0.5rem;
+  padding: 0.45rem 1.4rem 0.45rem 0.65rem;
   line-height: normal;
   font-size: 0.875rem;
   cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238b98a5' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
 }
 
 .fc-tag-network {
