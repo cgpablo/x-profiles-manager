@@ -1,5 +1,6 @@
 import { MailEntry } from './types';
 import { CoreDeps } from './ports';
+import { SyncedMail } from './types/sync';
 
 export class MailService {
   constructor(private deps: CoreDeps) {}
@@ -55,5 +56,27 @@ export class MailService {
   /** Overwrite all entries (for restore) */
   restoreAll(entries: MailEntry[]): void {
     this.writeAll(entries);
+  }
+
+  /** Correos para el motor de sincronización (que los cifra antes de subirlos). */
+  exportForSync(): SyncedMail[] {
+    return this.readAll().map((e) => ({ id: e.id, email: e.email, profileIds: e.profileIds, createdAt: e.createdAt }));
+  }
+
+  /** Aplica correos que vienen de la nube. */
+  applyRemote(upserts: SyncedMail[], removeIds: string[]): void {
+    const byId = new Map(this.readAll().map((e) => [e.id, e]));
+    removeIds.forEach((id) => byId.delete(id));
+    for (const remote of upserts) {
+      byId.set(remote.id, {
+        ...byId.get(remote.id),
+        id: remote.id,
+        email: remote.email,
+        profileIds: remote.profileIds,
+        createdAt: remote.createdAt,
+        updatedAt: this.deps.now(),
+      });
+    }
+    this.writeAll([...byId.values()]);
   }
 }

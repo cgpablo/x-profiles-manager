@@ -128,8 +128,13 @@ const platformAPI: PlatformAPI = {
            unwrapResponse<boolean>(ipcRenderer.invoke('shell:openPath', filePath)),
        },
        sync: {
-         getSnapshot: () => unwrapResponse(ipcRenderer.invoke('sync:getSnapshot')),
+         getSnapshot: (options) => unwrapResponse(ipcRenderer.invoke('sync:getSnapshot', options)),
          applyRemote: (changes) => unwrapResponse(ipcRenderer.invoke('sync:applyRemote', changes)),
+       },
+       secureStore: {
+         get: (key: string) => unwrapResponse(ipcRenderer.invoke('secure:get', key)),
+         set: (key: string, value: string) => unwrapResponse(ipcRenderer.invoke('secure:set', key, value)),
+         remove: (key: string) => unwrapResponse(ipcRenderer.invoke('secure:remove', key)),
        },
        auth: {
          begin: () => unwrapResponse(ipcRenderer.invoke('auth:begin')),

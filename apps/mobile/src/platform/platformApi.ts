@@ -1,6 +1,7 @@
 import { UserFacingError } from '@xpm/core';
 import type { Backend, PlatformAPI, PlatformCapabilities } from '@xpm/core';
 import { createMobileAuth } from './auth';
+import { createMobileSecureStore } from './secureStore';
 import type { MobileFiles } from './files';
 
 const capabilities: PlatformCapabilities = {
@@ -161,10 +162,11 @@ export function createMobilePlatformApi(backend: Backend, files: MobileFiles): P
     },
 
     sync: {
-      getSnapshot: () => call(() => backend.sync.getSnapshot()),
+      getSnapshot: (options) => call(() => backend.sync.getSnapshot(options)),
       applyRemote: (changes) => call(() => backend.sync.applyRemote(changes)),
     },
 
+    secureStore: createMobileSecureStore(),
     auth: createMobileAuth(),
 
     shell: {

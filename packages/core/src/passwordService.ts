@@ -1,6 +1,7 @@
 import { PasswordEntry } from './types';
 import { PasswordSummary } from './types/platform';
 import { CoreDeps } from './ports';
+import { SyncedPassword } from './types/sync';
 
 export class PasswordService {
   constructor(private deps: CoreDeps) {}
@@ -91,5 +92,51 @@ export class PasswordService {
   /** Overwrite all entries (for restore) */
   restoreAll(entries: PasswordEntry[]): void {
     this.writeAll(entries);
+  }
+
+  /** Contraseñas con su valor en claro, para el motor de sincronización (que las cifra antes de subirlas). */
+  exportForSync(): SyncedPassword[] {
+    const out: SyncedPassword[] = [];
+    for (const entry of this.readAll()) {
+      try {
+        out.push({
+          id: entry.id,
+          name: entry.name,
+          value: this.deps.cipher.decrypt(entry.encryptedValue),
+          profileIds: entry.profileIds,
+          createdAt: entry.createdAt,
+        });
+      } catch {
+        // Una entrada que no se puede descifrar no se sincroniza
+      }
+    }
+    return out;
+  }
+
+  /** Aplica contraseñas que vienen de la nube. Si el valor no ha cambiado no se vuelve a cifrar. */
+  applyRemote(upserts: SyncedPassword[], removeIds: string[]): void {
+    const byId = new Map(this.readAll().map((e) => [e.id, e]));
+    removeIds.forEach((id) => byId.delete(id));
+    for (const remote of upserts) {
+      const current = byId.get(remote.id);
+      let encryptedValue = current?.encryptedValue;
+      try {
+        if (!encryptedValue || this.deps.cipher.decrypt(encryptedValue) !== remote.value) {
+          encryptedValue = this.deps.cipher.encrypt(remote.value);
+        }
+      } catch {
+        encryptedValue = this.deps.cipher.encrypt(remote.value);
+      }
+      byId.set(remote.id, {
+        ...current,
+        id: remote.id,
+        name: remote.name,
+        encryptedValue,
+        profileIds: remote.profileIds,
+        createdAt: remote.createdAt,
+        updatedAt: this.deps.now(),
+      });
+    }
+    this.writeAll([...byId.values()]);
   }
 }

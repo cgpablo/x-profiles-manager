@@ -6,17 +6,18 @@
  */
 
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import type { SyncRemoteChanges, SyncSnapshot } from '@xpm/core';
+import type { SyncRemoteChanges, SyncSnapshot, SyncSnapshotOptions } from '@xpm/core';
+import { DecryptionError } from '../crypto';
 import { getSupabase } from '../client';
 import { registerDevice } from '../device';
 import type { DevicePlatform } from '../device';
-import { KINDS } from './kinds';
+import { buildKinds } from './kinds';
 import type { Item, Kind, KindContext, KindKey, Row } from './kinds';
 import { loadState, saveState } from './state';
 import type { PendingChange, SyncState } from './state';
 
 export interface LocalApi {
-  getSnapshot(): Promise<SyncSnapshot>;
+  getSnapshot(options?: SyncSnapshotOptions): Promise<SyncSnapshot>;
   applyRemote(changes: SyncRemoteChanges): Promise<void>;
 }
 
@@ -24,6 +25,8 @@ export interface SyncEngineOptions {
   userId: string;
   device: { name: string; platform: DevicePlatform };
   local: LocalApi;
+  /** Clave de datos de la cuenta, si este dispositivo la tiene: sin ella contraseñas y correos no se sincronizan */
+  dek?: Uint8Array | null;
   /** Se llama tras aplicar en local cambios que vienen de la nube, para que la UI se recargue */
   onLocalDataChanged?: () => void;
 }
@@ -46,8 +49,19 @@ const REMOTE_CHECK_LIVE_MS = 5 * 60_000;
 const REALTIME_DEBOUNCE_MS = 800;
 /** Los avisos de hijas que llegan justo tras nuestra propia subida son nuestros */
 const OWN_ECHO_MS = 3_000;
-const REALTIME_TABLES = ['folders', 'profiles', 'profile_fc_links', 'user_settings', 'user_sidebar_items', 'device_settings'];
-const CHILD_TABLES = new Set(['profile_fc_links', 'user_sidebar_items']);
+const REALTIME_TABLES = [
+  'folders',
+  'profiles',
+  'profile_fc_links',
+  'user_settings',
+  'user_sidebar_items',
+  'device_settings',
+  'passwords',
+  'mails',
+  'profile_passwords',
+  'profile_mails',
+];
+const CHILD_TABLES = new Set(['profile_fc_links', 'user_sidebar_items', 'profile_passwords', 'profile_mails']);
 
 const isoOf = (ms: number): string => new Date(ms).toISOString();
 const parseMs = (value: unknown): number => {
@@ -60,9 +74,19 @@ interface Applied {
   removeIds: string[];
 }
 
+interface ChildJob {
+  kind: Kind;
+  item: Item;
+  ts: number;
+}
+
 export class SyncEngine {
   private readonly sb: SupabaseClient = getSupabase();
   private readonly ctx: KindContext;
+  private kinds: Kind[];
+  private dek: Uint8Array | null;
+  /** Elementos de la nube que no se han podido descifrar en el último ciclo */
+  private undecryptable = 0;
   private state: SyncState;
   private status: SyncStatus = { state: 'idle', lastSyncedAt: null };
   private listeners = new Set<(status: SyncStatus) => void>();
@@ -83,6 +107,8 @@ export class SyncEngine {
   constructor(private readonly options: SyncEngineOptions) {
     this.state = loadState(options.userId);
     this.ctx = { userId: options.userId, deviceId: '' };
+    this.dek = options.dek ?? null;
+    this.kinds = buildKinds(this.dek);
   }
 
   // ───────────────────────── Ciclo de vida ─────────────────────────
@@ -145,7 +171,7 @@ export class SyncEngine {
     if (CHILD_TABLES.has(table)) {
       if (this.running || Date.now() - this.lastPushAt < OWN_ECHO_MS) return;
     } else {
-      const kind = KINDS.find((k) => k.table === table);
+      const kind = this.kinds.find((k) => k.table === table);
       const own = kind ? this.pushed.get(`${table}:${row[kind.pk]}`) : undefined;
       if (own && own.ts === parseMs(row.client_updated_at)) return;
     }
@@ -167,6 +193,13 @@ export class SyncEngine {
     if (document.visibilityState === 'visible') void this.syncNow();
   };
 
+  /** Activa (o desactiva, con `null`) la sincronización de contraseñas y correos y lanza un ciclo. */
+  setDek(dek: Uint8Array | null): void {
+    this.dek = dek;
+    this.kinds = buildKinds(dek);
+    if (!this.stopped) void this.syncNow();
+  }
+
   getStatus(): SyncStatus {
     return this.status;
   }
@@ -187,8 +220,9 @@ export class SyncEngine {
   private async checkLocal(): Promise<void> {
     if (this.stopped || this.running || !this.deviceRegistered) return;
     try {
-      const snapshot = await this.options.local.getSnapshot();
-      const hasChanges = this.detect(snapshot);
+      const kinds = this.kinds;
+      const snapshot = await this.options.local.getSnapshot({ includeSecrets: kinds.some((k) => k.key === 'passwords') });
+      const hasChanges = this.detect(snapshot, kinds);
       if (hasChanges) void this.syncNow();
     } catch {
       /* el siguiente ciclo lo reintenta */
@@ -224,22 +258,38 @@ export class SyncEngine {
         this.deviceRegistered = true;
       }
 
-      let snapshot = await this.options.local.getSnapshot();
-      this.detect(snapshot);
+      // Las instantáneas y los tipos van siempre a la par: si cambia la clave a mitad de ciclo, se usa la de ahora
+      const kinds = this.kinds;
+      const snap = () => this.options.local.getSnapshot({ includeSecrets: kinds.some((k) => k.key === 'passwords') });
+      this.undecryptable = 0;
+
+      let snapshot = await snap();
+      this.detect(snapshot, kinds);
 
       const applied = new Map<KindKey, Applied>();
-      for (const kind of KINDS) applied.set(kind.key, await this.pull(kind));
-      await this.applyLocally(applied);
+      for (const kind of kinds) applied.set(kind.key, await this.pull(kind));
+      await this.applyLocally(applied, kinds);
 
-      snapshot = await this.options.local.getSnapshot();
-      this.detect(snapshot);
+      snapshot = await snap();
+      this.detect(snapshot, kinds);
 
       const rejected = new Map<KindKey, Applied>();
-      for (const kind of KINDS) rejected.set(kind.key, await this.push(kind));
-      await this.applyLocally(rejected);
+      const childJobs: ChildJob[] = [];
+      for (const kind of kinds) rejected.set(kind.key, await this.push(kind, childJobs));
+      // Las hijas (enlaces a perfiles, etc.) van al final: ya existen todas las filas a las que apuntan
+      await this.pushChildren(childJobs);
+      await this.applyLocally(rejected, kinds);
 
       saveState(this.options.userId, this.state);
-      this.setStatus({ state: 'idle', lastSyncedAt: Date.now() });
+      if (this.undecryptable > 0) {
+        this.setStatus({
+          state: 'error',
+          lastSyncedAt: Date.now(),
+          message: `${this.undecryptable} elemento(s) cifrado(s) no se pueden descifrar con la clave de este dispositivo`,
+        });
+      } else {
+        this.setStatus({ state: 'idle', lastSyncedAt: Date.now() });
+      }
     } catch (error) {
       saveState(this.options.userId, this.state);
       const message = error instanceof Error ? error.message : String(error);
@@ -251,11 +301,11 @@ export class SyncEngine {
   // ───────────────────────── Detección de cambios locales ─────────────────────────
 
   /** Compara los datos locales con lo último sincronizado y apunta lo pendiente. Devuelve si hay pendientes. */
-  private detect(snapshot: SyncSnapshot): boolean {
+  private detect(snapshot: SyncSnapshot, kinds: Kind[]): boolean {
     const now = Date.now();
     let anyPending = false;
 
-    for (const kind of KINDS) {
+    for (const kind of kinds) {
       const { base, pending } = this.state[kind.key];
       const items = new Map(kind.fromSnapshot(snapshot, this.ctx).map((i) => [i.id, i]));
       this.localItems.set(kind.key, items);
@@ -348,20 +398,29 @@ export class SyncEngine {
         continue;
       }
 
-      const remote = kind.fromRemote(row, children.get(id) ?? []);
+      let remote: Item;
+      try {
+        remote = await kind.fromRemote(row, children.get(id) ?? []);
+      } catch (error) {
+        if (error instanceof DecryptionError) {
+          this.undecryptable++;
+          continue;
+        }
+        throw error;
+      }
       st.base[id] = { h: remote.h, c: remote.c, ts: remoteTs };
       const local = items.get(id);
       if (!local || local.h !== remote.h || local.c !== remote.c) applied.upserts.push(remote);
     }
   }
 
-  private async applyLocally(applied: Map<KindKey, Applied>): Promise<void> {
+  private async applyLocally(applied: Map<KindKey, Applied>, kinds: Kind[]): Promise<void> {
     const changes: SyncRemoteChanges = {
       folders: { upsert: [], removeIds: [] },
       profiles: { upsert: [], removeIds: [] },
     };
     let any = false;
-    for (const kind of KINDS) {
+    for (const kind of kinds) {
       const a = applied.get(kind.key);
       if (!a || (a.upserts.length === 0 && a.removeIds.length === 0)) continue;
       kind.addToChanges(changes, a.upserts, a.removeIds);
@@ -375,7 +434,7 @@ export class SyncEngine {
   // ───────────────────────── Subida ─────────────────────────
 
   /** Sube lo pendiente. Devuelve lo que la nube ha rechazado por tener algo más reciente, ya descargado. */
-  private async push(kind: Kind): Promise<Applied> {
+  private async push(kind: Kind, childJobs: ChildJob[]): Promise<Applied> {
     const st = this.state[kind.key];
     const items = this.localItems.get(kind.key) ?? new Map<string, Item>();
     const entries = Object.entries(st.pending);
@@ -384,13 +443,16 @@ export class SyncEngine {
     const upserts = entries.filter(([id, p]) => !p.deleted && items.has(id));
     for (let i = 0; i < upserts.length; i += PUSH_CHUNK) {
       const chunk = upserts.slice(i, i + PUSH_CHUNK);
-      const rows = chunk.map(([id, p]) => ({
-        ...items.get(id)!.row,
-        ...items.get(id)!.extra,
-        user_id: this.ctx.userId,
-        client_updated_at: isoOf(p.ts),
-        ...(kind.softDelete ? { deleted_at: null } : {}),
-      }));
+      const rows: Row[] = [];
+      for (const [id, p] of chunk) {
+        const it = items.get(id)!;
+        rows.push({
+          ...(kind.toDbRow ? await kind.toDbRow(it) : { ...it.row, ...it.extra }),
+          user_id: this.ctx.userId,
+          client_updated_at: isoOf(p.ts),
+          ...(kind.softDelete ? { deleted_at: null } : {}),
+        });
+      }
       const { data, error } = await this.sb.from(kind.table).upsert(rows, { onConflict: kind.pk }).select(kind.pk);
       if (error) throw new Error(error.message);
       const accepted = new Set((data ?? []).map((r) => (r as unknown as Row)[kind.pk] as string));
@@ -402,15 +464,12 @@ export class SyncEngine {
         }
         const it = items.get(id)!;
         const known = st.base[id];
-        if (kind.replaceChildren && (!known || known.c !== it.c)) {
-          await kind.replaceChildren(this.sb, this.ctx, it);
-          // Vuelve a tocar la fila para que otros dispositivos relean las hijas ya actualizadas
-          const touched = await this.sb.from(kind.table).update({ client_updated_at: isoOf(p.ts) }).eq(kind.pk, id);
-          if (touched.error) throw new Error(touched.error.message);
-        }
-        st.base[id] = { h: it.h, c: it.c, ts: p.ts };
+        const childrenChanged = !!kind.replaceChildren && (!known || known.c !== it.c);
+        // Si las hijas no llegan a subirse, `c` queda desfasado y el siguiente ciclo lo reintenta
+        st.base[id] = { h: it.h, c: childrenChanged ? (known?.c ?? '') : it.c, ts: p.ts };
         delete st.pending[id];
         this.rememberPushed(kind.table, id, p.ts);
+        if (childrenChanged) childJobs.push({ kind, item: it, ts: p.ts });
       }
     }
 
@@ -438,5 +497,17 @@ export class SyncEngine {
       await this.resolveRows(kind, (data ?? []) as Row[], applied);
     }
     return applied;
+  }
+
+  /** Sustituye las hijas de lo subido y toca la fila padre para que otros dispositivos relean las hijas. */
+  private async pushChildren(jobs: ChildJob[]): Promise<void> {
+    for (const { kind, item, ts } of jobs) {
+      await kind.replaceChildren!(this.sb, this.ctx, item);
+      const touched = await this.sb.from(kind.table).update({ client_updated_at: isoOf(ts) }).eq(kind.pk, item.id);
+      if (touched.error) throw new Error(touched.error.message);
+      const known = this.state[kind.key].base[item.id];
+      if (known) known.c = item.c;
+      this.rememberPushed(kind.table, item.id, ts);
+    }
   }
 }

@@ -15,9 +15,10 @@ import type {
   SyncSnapshot,
   SyncedProfile,
 } from '@xpm/core';
-import { hash } from './hash';
+import { hash, stableStringify } from './hash';
+import { keyedHash, openSecret, sealSecret } from '../crypto';
 
-export type KindKey = 'folders' | 'profiles' | 'userSettings' | 'deviceSettings';
+export type KindKey = 'folders' | 'passwords' | 'mails' | 'profiles' | 'userSettings' | 'deviceSettings';
 export type Row = Record<string, any>;
 
 export interface Item {
@@ -46,8 +47,10 @@ export interface Kind {
   /** Restringe las filas que se descargan (los ajustes de dispositivo solo traen los de este dispositivo) */
   scope?(ctx: KindContext): { column: string; value: string };
   fromSnapshot(snapshot: SyncSnapshot, ctx: KindContext): Item[];
-  /** Fila de la nube (y sus hijas) a `Item`. `null` si no se puede interpretar */
-  fromRemote(row: Row, children: Row[]): Item;
+  /** Fila de la nube (y sus hijas) a `Item`. Puede lanzar si no se puede descifrar */
+  fromRemote(row: Row, children: Row[]): Item | Promise<Item>;
+  /** Fila tal como se sube. Por defecto `row` + `extra`; lo cifrado se cifra aquí */
+  toDbRow?(item: Item): Row | Promise<Row>;
   /** Vuelca los elementos que vienen de la nube en el paquete de cambios locales */
   addToChanges(changes: SyncRemoteChanges, upserts: Item[], removeIds: string[]): void;
   /** Hijas de las filas descargadas, por id del padre */
@@ -56,14 +59,20 @@ export interface Kind {
   replaceChildren?(sb: SupabaseClient, ctx: KindContext, item: Item): Promise<void>;
 }
 
-const item = (id: string, row: Row, extra: Row = {}, children: Row[] = []): Item => ({
-  id,
-  row,
-  extra,
-  children,
-  h: hash(row),
-  c: hash(children),
-});
+type HashFn = (value: unknown) => string;
+
+const makeItem =
+  (hashRow: HashFn) =>
+  (id: string, row: Row, extra: Row = {}, children: Row[] = []): Item => ({
+    id,
+    row,
+    extra,
+    children,
+    h: hashRow(row),
+    c: hash(children),
+  });
+
+const item = makeItem(hash);
 
 const iso = (value: number): string => new Date(Number.isFinite(value) ? value : Date.now()).toISOString();
 const ms = (value: unknown, fallback = Date.now()): number => {
@@ -140,7 +149,14 @@ const canonicalFc = (children: Row[]): Row[] =>
     .sort((a, b) => FC_ORDER[a.kind] - FC_ORDER[b.kind] || a.position - b.position)
     .map((l) => ({ kind: l.kind, value: l.value, url: l.url ?? null, position: l.position }));
 
-const profiles: Kind = {
+/** El PIN solo se sube si apunta a una contraseña que existe: una referencia rota rompería la clave foránea. */
+const pinFor = (p: BrowserProfile, snapshot: SyncSnapshot): string | null => {
+  if (!p.pinPasswordId) return null;
+  const known = snapshot.secrets?.passwords.some((pw) => pw.id === p.pinPasswordId);
+  return known ? p.pinPasswordId : null;
+};
+
+const profilesKind = (withPin: boolean): Kind => ({
   key: 'profiles',
   table: 'profiles',
   pk: 'id',
@@ -164,6 +180,7 @@ const profiles: Kind = {
           label: p.label ?? 'active',
           // `undefined` significa bloqueado: es el valor por defecto
           locked: p.locked ?? true,
+          ...(withPin ? { pin_password_id: pinFor(p, snapshot) } : {}),
         },
         { created_at: iso(p.createdAt) },
         canonicalFc(fcToChildren(p.fcInfo))
@@ -183,6 +200,7 @@ const profiles: Kind = {
         starred: !!r.starred,
         label: r.label ?? 'active',
         locked: r.locked ?? true,
+        ...(withPin ? { pin_password_id: r.pin_password_id ?? null } : {}),
       },
       { created_at: r.created_at },
       canonicalFc(children)
@@ -203,6 +221,8 @@ const profiles: Kind = {
           label: i.row.label,
           locked: i.row.locked,
           fcInfo: childrenToFc(i.children),
+          // Sin la clave de cifrado en este dispositivo no se toca el PIN que haya en local
+          ...('pin_password_id' in i.row ? { pinPasswordId: i.row.pin_password_id ?? undefined } : {}),
         })
       )
     );
@@ -234,7 +254,7 @@ const profiles: Kind = {
       .insert(it.children.map((c) => ({ ...c, user_id: ctx.userId, profile_id: it.id })));
     throwIfError(inserted.error);
   },
-};
+});
 
 // ───────────────────────── Ajustes de la cuenta ─────────────────────────
 
@@ -399,5 +419,150 @@ const deviceSettings: Kind = {
   },
 };
 
-/** Orden de sincronización: las carpetas antes que los perfiles que apuntan a ellas. */
-export const KINDS: Kind[] = [folders, profiles, userSettings, deviceSettings];
+// ───────────────────────── Contraseñas y correos (cifrados) ─────────────────────────
+
+interface LinkSpec {
+  kind: 'pw' | 'mail';
+  table: 'passwords' | 'mails';
+  linkTable: 'profile_passwords' | 'profile_mails';
+  idColumn: 'password_id' | 'mail_id';
+}
+
+const SPECS: Record<'pw' | 'mail', LinkSpec> = {
+  pw: { kind: 'pw', table: 'passwords', linkTable: 'profile_passwords', idColumn: 'password_id' },
+  mail: { kind: 'mail', table: 'mails', linkTable: 'profile_mails', idColumn: 'mail_id' },
+};
+
+const sortedLinks = (profileIds: string[]): Row[] =>
+  [...new Set(profileIds)].sort().map((profile_id) => ({ profile_id }));
+
+function secretKind(dek: Uint8Array, kind: 'pw' | 'mail'): Kind {
+  const spec = SPECS[kind];
+  const makeSecretItem = makeItem((row) => keyedHash(dek, stableStringify(row)));
+  const isPw = kind === 'pw';
+
+  const requireSecrets = (snapshot: SyncSnapshot) => {
+    if (!snapshot.secrets) throw new Error('Faltan los datos secretos en la instantánea local');
+    return snapshot.secrets;
+  };
+  const localProfileIds = (snapshot: SyncSnapshot) => new Set(snapshot.profiles.map((p) => p.id));
+
+  return {
+    key: isPw ? 'passwords' : 'mails',
+    table: spec.table,
+    pk: 'id',
+    softDelete: true,
+    singleton: false,
+
+    fromSnapshot(snapshot) {
+      const secrets = requireSecrets(snapshot);
+      const profiles = localProfileIds(snapshot);
+      // Un enlace a un perfil que ya no existe rompería la clave foránea de la nube
+      const links = (ids: string[]) => sortedLinks(ids.filter((id) => profiles.has(id)));
+      return isPw
+        ? secrets.passwords.map((p) =>
+            makeSecretItem(p.id, { id: p.id, name: p.name, value: p.value }, { created_at: iso(p.createdAt) }, links(p.profileIds))
+          )
+        : secrets.mails.map((m) =>
+            makeSecretItem(m.id, { id: m.id, value: m.email }, { created_at: iso(m.createdAt) }, links(m.profileIds))
+          );
+    },
+
+    fromRemote(r, children) {
+      const value = openSecret(dek, kind, r.id, {
+        ciphertext: isPw ? r.ciphertext : r.email_ciphertext,
+        nonce: r.nonce,
+        wrapped_item_key: r.wrapped_item_key,
+        item_key_nonce: r.item_key_nonce,
+      });
+      return makeSecretItem(
+        r.id,
+        isPw ? { id: r.id, name: r.name, value } : { id: r.id, value },
+        { created_at: r.created_at },
+        sortedLinks(children.map((c) => c.profile_id))
+      );
+    },
+
+    toDbRow(it) {
+      const sealed = sealSecret(dek, kind, it.id, it.row.value);
+      return {
+        id: it.id,
+        ...(isPw ? { name: it.row.name, ciphertext: sealed.ciphertext } : { email_ciphertext: sealed.ciphertext }),
+        nonce: sealed.nonce,
+        wrapped_item_key: sealed.wrapped_item_key,
+        item_key_nonce: sealed.item_key_nonce,
+        enc_version: 1,
+        created_at: it.extra.created_at,
+      };
+    },
+
+    addToChanges(changes, upserts, removeIds) {
+      if (isPw) {
+        const target = (changes.passwords ??= { upsert: [], removeIds: [] });
+        target.upsert.push(
+          ...upserts.map((i) => ({
+            id: i.id,
+            name: i.row.name,
+            value: i.row.value,
+            profileIds: i.children.map((c) => c.profile_id),
+            createdAt: ms(i.extra.created_at),
+          }))
+        );
+        target.removeIds.push(...removeIds);
+      } else {
+        const target = (changes.mails ??= { upsert: [], removeIds: [] });
+        target.upsert.push(
+          ...upserts.map((i) => ({
+            id: i.id,
+            email: i.row.value,
+            profileIds: i.children.map((c) => c.profile_id),
+            createdAt: ms(i.extra.created_at),
+          }))
+        );
+        target.removeIds.push(...removeIds);
+      }
+    },
+
+    async fetchChildren(sb, ctx, ids) {
+      const out = new Map<string, Row[]>();
+      if (ids.length === 0) return out;
+      const { data, error } = await sb
+        .from(spec.linkTable)
+        .select(`profile_id, ${spec.idColumn}`)
+        .eq('user_id', ctx.userId)
+        .is('deleted_at', null)
+        .in(spec.idColumn, ids);
+      throwIfError(error);
+      for (const row of (data ?? []) as unknown as Row[]) {
+        const list = out.get(row[spec.idColumn]) ?? [];
+        list.push(row);
+        out.set(row[spec.idColumn], list);
+      }
+      return out;
+    },
+
+    async replaceChildren(sb, ctx, it) {
+      const removed = await sb.from(spec.linkTable).delete().eq('user_id', ctx.userId).eq(spec.idColumn, it.id);
+      throwIfError(removed.error);
+      if (it.children.length === 0) return;
+      const inserted = await sb
+        .from(spec.linkTable)
+        .insert(it.children.map((c) => ({ user_id: ctx.userId, profile_id: c.profile_id, [spec.idColumn]: it.id })));
+      throwIfError(inserted.error);
+    },
+  };
+}
+
+/**
+ * Entidades a sincronizar, en orden de subida: carpetas y secretos antes que los perfiles, porque los perfiles
+ * apuntan a ellos (carpeta, PIN). Sin la clave de cifrado de la cuenta, los secretos se quedan fuera.
+ */
+export function buildKinds(dek: Uint8Array | null): Kind[] {
+  return [
+    folders,
+    ...(dek ? [secretKind(dek, 'pw'), secretKind(dek, 'mail')] : []),
+    profilesKind(!!dek),
+    userSettings,
+    deviceSettings,
+  ];
+}

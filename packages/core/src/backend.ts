@@ -28,7 +28,7 @@ import { FolderService } from './folderService';
 import { PasswordService } from './passwordService';
 import { PasswordSummary, PostImage } from './types/platform';
 import { MailService } from './mailService';
-import { SyncRemoteChanges, SyncSnapshot } from './types/sync';
+import { SyncRemoteChanges, SyncSnapshot, SyncSnapshotOptions } from './types/sync';
 import { BackupService } from './backupService';
 
 export interface DataServices {
@@ -98,7 +98,7 @@ export interface Backend {
     clearAllData(): Promise<boolean>;
   };
   sync: {
-    getSnapshot(): Promise<SyncSnapshot>;
+    getSnapshot(options?: SyncSnapshotOptions): Promise<SyncSnapshot>;
     applyRemote(changes: SyncRemoteChanges): Promise<void>;
   };
   icons: {
@@ -350,11 +350,14 @@ export function createBackend(data: DataServices, launcher: BrowserLauncher, dep
     },
 
     sync: {
-      async getSnapshot() {
+      async getSnapshot(options) {
         return {
           folders: data.folders.getAll(),
           profiles: data.profiles.getAll(),
           settings: data.settings.get(),
+          ...(options?.includeSecrets
+            ? { secrets: { passwords: data.passwords.exportForSync(), mails: data.mails.exportForSync() } }
+            : {}),
         };
       },
 
@@ -381,6 +384,10 @@ export function createBackend(data: DataServices, launcher: BrowserLauncher, dep
           result.removed.forEach((id) => launcher.profileDeleted?.(id));
           result.saved.forEach((p) => launcher.profileSaved?.(p));
         }
+
+        // Contraseñas y correos (ya descifrados por el motor de sincronización)
+        if (changes.passwords) data.passwords.applyRemote(changes.passwords.upsert, changes.passwords.removeIds);
+        if (changes.mails) data.mails.applyRemote(changes.mails.upsert, changes.mails.removeIds);
 
         // Un perfil no puede apuntar a una carpeta que ya no existe
         const validFolders = new Set(data.folders.getAll().map((f) => f.id));

@@ -13,6 +13,7 @@ import { chromeLauncher } from './launcher';
 import { data } from './storageServices';
 import { backend } from './backend';
 import { beginOAuth, completeOAuth } from './oauthLoopback';
+import { secureStore } from './secureStore';
 import { UserFacingError } from '@xpm/core';
 import { BackupExportOptions, IpcResponse } from '@xpm/core';
 
@@ -145,9 +146,15 @@ export function setupIpcHandlers(): void {
     .then((settings) => applyNativeTheme(settings.theme))
     .catch(() => {});
 
+  // ====== SECURE STORE HANDLERS ======
+
+  handle('secure:get', (key: string) => secureStore.get(key));
+  handle('secure:set', (key: string, value: string) => secureStore.set(key, value));
+  handle('secure:remove', (key: string) => secureStore.remove(key));
+
   // ====== SYNC HANDLERS ======
 
-  handle('sync:getSnapshot', () => backend.sync.getSnapshot());
+  handle('sync:getSnapshot', (options) => backend.sync.getSnapshot(options));
   handle('sync:applyRemote', async (changes) => {
     await backend.sync.applyRemote(changes);
     if (changes?.settings && 'theme' in changes.settings) applyNativeTheme(changes.settings.theme);

@@ -15,7 +15,7 @@ import {
   BackupInspection,
   BackupRestoreResult,
 } from './index';
-import type { SyncRemoteChanges, SyncSnapshot } from './sync';
+import type { SyncRemoteChanges, SyncSnapshot, SyncSnapshotOptions } from './sync';
 
 export type PlatformId = 'darwin' | 'win32' | 'linux' | 'android';
 
@@ -153,8 +153,19 @@ export interface PlatformAPI {
 
   /** Acceso de bajo nivel a los datos locales para el motor de sincronización con la nube. */
   sync: {
-    getSnapshot: () => Promise<SyncSnapshot>;
+    getSnapshot: (options?: SyncSnapshotOptions) => Promise<SyncSnapshot>;
     applyRemote: (changes: SyncRemoteChanges) => Promise<void>;
+  };
+
+  /**
+   * Almacén de secretos de este dispositivo (la clave de cifrado de la cuenta). En desktop va cifrado con el
+   * llavero del sistema; en Android, en el almacenamiento privado de la app.
+   */
+  secureStore: {
+    get: (key: string) => Promise<string | null>;
+    /** `false` si esta plataforma no tiene dónde guardarlo de forma segura */
+    set: (key: string, value: string) => Promise<boolean>;
+    remove: (key: string) => Promise<void>;
   };
 
   /**

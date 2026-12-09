@@ -7,3 +7,27 @@ export type { DevicePlatform } from './device';
 export { SyncEngine } from './engine/engine';
 export type { LocalApi, SyncEngineOptions, SyncStatus } from './engine/engine';
 export { resetSyncState } from './engine/state';
+export {
+  createUserKeys,
+  unlockWithPassphrase,
+  unlockWithRecoveryKey,
+  rewrapWithPassphrase,
+  DecryptionError,
+  WrongPassphraseError,
+  InvalidRecoveryKeyError,
+  MIN_PASSPHRASE_LENGTH,
+  toBase64,
+  fromBase64,
+} from './crypto';
+export type { UserKeysRow, CreatedKeys } from './crypto';
+export {
+  fetchUserKeys,
+  setupEncryption,
+  unlockEncryption,
+  unlockEncryptionWithRecoveryKey,
+  changePassphrase,
+  dekStoreKey,
+  encodeDek,
+  decodeDek,
+} from './encryption';
+export type { EncryptionSetup } from './encryption';

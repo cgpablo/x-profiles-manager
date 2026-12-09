@@ -28,6 +28,8 @@ const emptyKind = (): KindState => ({ cursor: null, base: {}, pending: {} });
 
 export const emptyState = (): SyncState => ({
   folders: emptyKind(),
+  passwords: emptyKind(),
+  mails: emptyKind(),
   profiles: emptyKind(),
   userSettings: emptyKind(),
   deviceSettings: emptyKind(),
