@@ -207,6 +207,7 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
                       onChange={(e) => {
                         setEmail(e.target.value);
                         setRecipient(null);
+                        setError(null);
                         setDropdownOpen(true);
                       }}
                       onClick={() => setDropdownOpen(true)}
@@ -214,6 +215,17 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
                       onKeyDown={(e) => e.key === 'Enter' && email.trim() && !busy && handleLookup()}
                       disabled={busy}
                     />
+                    {dropdownOpen && filteredCandidates.length === 0 && !email.trim() && (
+                      <div className="pm-profile-dropdown">
+                        <div className="pm-profile-dropdown-empty">
+                          <span>
+                            {candidates.length === 0
+                              ? 'Nobody else is available yet. They need to sign in to RP Buddy and enable encrypted sync first.'
+                              : 'Everyone available already has this profile.'}
+                          </span>
+                        </div>
+                      </div>
+                    )}
                     {dropdownOpen && filteredCandidates.length > 0 && (
                       <div className="pm-profile-dropdown">
                         {filteredCandidates.slice(0, 8).map((c) => (
@@ -312,9 +324,6 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
               Stopping removes their access to the profile. If they already saw a password, change it on X to be sure.
             </p>
           )}
-          <div className="modal-actions">
-            <button className="btn-secondary" onClick={onClose} disabled={busy}>Close</button>
-          </div>
         </div>
       </div>
     </div>,
