@@ -11,6 +11,7 @@ import { usePlatformAPI, useCapabilities } from '../hooks/usePlatformAPI';
 import Sidebar from './Sidebar';
 import InterfaceSizeSetting from './InterfaceSizeSetting';
 import AccountSection from './AccountSection';
+import { runUpdateCheck, useUpdateState } from '../updates/updateStore';
 import EncryptionSection from './EncryptionSection';
 import SharingSection from './SharingSection';
 import { useAuth } from '../auth/AuthContext';
@@ -47,6 +48,7 @@ interface SettingsProps {
 
 export default function Settings({ folders, profiles, selectedFolderId, onSelectFolder, onSettingsChange, expandedFolders, onToggleFolder, expandedOthers, onToggleOthers, onGoToDashboard, onGoToFolders, onGoToCharacterHub, onGoToFreedcamp, onGoToPasswordManager, onGoToMailManager, activeStatuses = new Map(), onSettingsSaved, onBackupStart, onBackupSuccess, onBackupError }: SettingsProps) {
   const { user, isAdmin } = useAuth();
+  const updates = useUpdateState();
   const platformAPI = usePlatformAPI();
   const caps = useCapabilities();
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -432,6 +434,31 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
             <div className="info-item">
               <strong>App Version</strong>
               <span>3.0.0</span>
+            </div>
+            <div className="info-item">
+              <strong>Updates</strong>
+              <span>
+                {updates.checking
+                  ? 'Checking…'
+                  : updates.update
+                    ? `Version ${updates.update.version} is available`
+                    : updates.error
+                      ? 'Could not check'
+                      : updates.checkedAt
+                        ? 'You have the latest version'
+                        : '—'}
+                {' '}
+                <button
+                  className="btn-secondary"
+                  style={{ padding: '0.2rem 0.6rem', marginLeft: '0.5rem' }}
+                  disabled={updates.checking}
+                  onClick={() => {
+                    void runUpdateCheck(true);
+                  }}
+                >
+                  Check now
+                </button>
+              </span>
             </div>
             {caps.profilesDir && (
               <div className="info-item">

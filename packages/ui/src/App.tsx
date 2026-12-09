@@ -3,6 +3,7 @@
  */
 
 import AccountMenu from './components/AccountMenu';
+import UpdateBanner from './components/UpdateBanner';
 import { DATA_SYNCED_EVENT } from './auth/AuthContext';
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { getPlatformAPI } from './platform';
@@ -647,6 +648,8 @@ function App() {
             {!narrow && <AccountMenu />}
          </div>
       </nav>
+
+      <UpdateBanner />
 
       <main className="app-main">
         {error && (

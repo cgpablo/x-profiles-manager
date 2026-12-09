@@ -1,5 +1,6 @@
 import { UserFacingError } from '@xpm/core';
 import type { Backend, PlatformAPI, PlatformCapabilities } from '@xpm/core';
+import { App } from '@capacitor/app';
 import { createMobileAuth } from './auth';
 import { createMobileSecureStore } from './secureStore';
 import type { MobileFiles } from './files';
@@ -108,7 +109,13 @@ export function createMobilePlatformApi(backend: Backend, files: MobileFiles): P
     },
 
     system: {
-      getInfo: async () => ({ platform: 'android', arch: 'arm64', version: navigator.userAgent }),
+      getInfo: async () => ({
+        platform: 'android',
+        arch: 'arm64',
+        version: navigator.userAgent,
+        // versionName del APK (sale de la versión de escritorio)
+        appVersion: await App.getInfo().then((info) => info.version, () => undefined),
+      }),
       clearAllData: () => bool(() => backend.system.clearAllData()),
       selectFile: unsupported('Seleccionar un ejecutable'),
       selectDirectory: unsupported('Seleccionar un directorio'),
