@@ -5,7 +5,7 @@
  * cambio es más reciente), lo aplica en local y sube los cambios locales que ganan.
  */
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import type { SyncRemoteChanges, SyncSnapshot } from '@xpm/core';
 import { getSupabase } from '../client';
 import { registerDevice } from '../device';
@@ -37,9 +37,17 @@ export type SyncStatus =
 const PAGE_SIZE = 1000;
 const PUSH_CHUNK = 100;
 /** Cada cuánto se miran los datos locales para ver si hay algo que subir (no usa red) */
-const LOCAL_CHECK_MS = 5_000;
-/** Cada cuánto se pregunta a la nube por cambios de otros dispositivos */
+const LOCAL_CHECK_MS = 2_000;
+/** Cada cuánto se pregunta a la nube por cambios de otros dispositivos si no hay conexión en vivo */
 const REMOTE_CHECK_MS = 60_000;
+/** Con la conexión en vivo activa, el sondeo es solo una red de seguridad */
+const REMOTE_CHECK_LIVE_MS = 5 * 60_000;
+/** Los avisos en vivo que llegan juntos (p. ej. un perfil y sus enlaces) provocan un único ciclo */
+const REALTIME_DEBOUNCE_MS = 800;
+/** Los avisos de hijas que llegan justo tras nuestra propia subida son nuestros */
+const OWN_ECHO_MS = 3_000;
+const REALTIME_TABLES = ['folders', 'profiles', 'profile_fc_links', 'user_settings', 'user_sidebar_items', 'device_settings'];
+const CHILD_TABLES = new Set(['profile_fc_links', 'user_sidebar_items']);
 
 const isoOf = (ms: number): string => new Date(ms).toISOString();
 const parseMs = (value: unknown): number => {
@@ -63,6 +71,12 @@ export class SyncEngine {
   private timers: Array<ReturnType<typeof setInterval>> = [];
   private stopped = true;
   private deviceRegistered = false;
+  private channel: RealtimeChannel | null = null;
+  private realtimeOk = false;
+  private realtimeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Lo que acabamos de subir: sus avisos en vivo son eco nuestro y no hace falta reaccionar */
+  private pushed = new Map<string, { ts: number; at: number }>();
+  private lastPushAt = 0;
   /** Elementos locales de la última detección, por tipo */
   private localItems = new Map<KindKey, Map<string, Item>>();
 
@@ -77,20 +91,75 @@ export class SyncEngine {
     if (!this.stopped) return;
     this.stopped = false;
     this.timers.push(setInterval(() => void this.checkLocal(), LOCAL_CHECK_MS));
-    this.timers.push(setInterval(() => void this.syncNow(), REMOTE_CHECK_MS));
+    this.timers.push(setInterval(() => this.pollRemote(), REMOTE_CHECK_MS));
     window.addEventListener('focus', this.onWake);
     window.addEventListener('online', this.onWake);
     document.addEventListener('visibilitychange', this.onVisibility);
+    this.subscribeRealtime();
     void this.syncNow();
   }
 
   stop(): void {
     this.stopped = true;
+    if (this.realtimeTimer) clearTimeout(this.realtimeTimer);
+    this.realtimeTimer = null;
+    if (this.channel) void this.sb.removeChannel(this.channel);
+    this.channel = null;
+    this.realtimeOk = false;
     this.timers.forEach(clearInterval);
     this.timers = [];
     window.removeEventListener('focus', this.onWake);
     window.removeEventListener('online', this.onWake);
     document.removeEventListener('visibilitychange', this.onVisibility);
+  }
+
+  /** Pregunta a la nube de vez en cuando; con la conexión en vivo activa basta con hacerlo mucho menos. */
+  private pollRemote(): void {
+    const last = this.status.lastSyncedAt ?? 0;
+    const every = this.realtimeOk ? REMOTE_CHECK_LIVE_MS : REMOTE_CHECK_MS;
+    if (Date.now() - last >= every - 1_000) void this.syncNow();
+  }
+
+  // ───────────────────────── Cambios en vivo ─────────────────────────
+
+  private subscribeRealtime(): void {
+    // Nombre único por arranque: un canal con el mismo nombre se reutiliza y ya no admite nuevos avisos
+    const channel = this.sb.channel(`rpbuddy-sync-${this.options.userId}-${crypto.randomUUID().slice(0, 8)}`);
+    for (const table of REALTIME_TABLES) {
+      channel.on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table, filter: `user_id=eq.${this.options.userId}` },
+        (payload) => this.onRealtime(table, (payload.new ?? {}) as Row)
+      );
+    }
+    channel.subscribe((status) => {
+      this.realtimeOk = status === 'SUBSCRIBED';
+      // Al (re)conectar se pueden haber perdido avisos: se pone al día
+      if (this.realtimeOk && !this.stopped) void this.syncNow();
+    });
+    this.channel = channel;
+  }
+
+  private onRealtime(table: string, row: Row): void {
+    if (this.stopped) return;
+    if (CHILD_TABLES.has(table)) {
+      if (this.running || Date.now() - this.lastPushAt < OWN_ECHO_MS) return;
+    } else {
+      const kind = KINDS.find((k) => k.table === table);
+      const own = kind ? this.pushed.get(`${table}:${row[kind.pk]}`) : undefined;
+      if (own && own.ts === parseMs(row.client_updated_at)) return;
+    }
+    if (this.realtimeTimer) clearTimeout(this.realtimeTimer);
+    this.realtimeTimer = setTimeout(() => void this.syncNow(), REALTIME_DEBOUNCE_MS);
+  }
+
+  private rememberPushed(table: string, id: string, ts: number): void {
+    const now = Date.now();
+    this.lastPushAt = now;
+    this.pushed.set(`${table}:${id}`, { ts, at: now });
+    if (this.pushed.size > 500) {
+      for (const [key, value] of this.pushed) if (now - value.at > 60_000) this.pushed.delete(key);
+    }
   }
 
   private onWake = () => void this.syncNow();
@@ -341,6 +410,7 @@ export class SyncEngine {
         }
         st.base[id] = { h: it.h, c: it.c, ts: p.ts };
         delete st.pending[id];
+        this.rememberPushed(kind.table, id, p.ts);
       }
     }
 
@@ -355,6 +425,7 @@ export class SyncEngine {
       else {
         delete st.base[id];
         delete st.pending[id];
+        this.rememberPushed(kind.table, id, p.ts);
       }
     }
 
