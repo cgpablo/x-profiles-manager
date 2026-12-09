@@ -37,7 +37,6 @@ interface SettingsProps {
   onGoToDashboard?: () => void;
   onGoToFolders?: () => void;
   onGoToCharacterHub?: () => void;
-  onGoToFreedcamp?: () => void;
   onGoToPasswordManager?: () => void;
   onGoToMailManager?: () => void;
   activeStatuses?: Map<string, boolean>;
@@ -47,7 +46,7 @@ interface SettingsProps {
   onBackupError?: (error: string) => void;
 }
 
-export default function Settings({ folders, profiles, selectedFolderId, onSelectFolder, onSettingsChange, expandedFolders, onToggleFolder, expandedOthers, onToggleOthers, onGoToDashboard, onGoToFolders, onGoToCharacterHub, onGoToFreedcamp, onGoToPasswordManager, onGoToMailManager, activeStatuses = new Map(), onSettingsSaved, onBackupStart, onBackupSuccess, onBackupError }: SettingsProps) {
+export default function Settings({ folders, profiles, selectedFolderId, onSelectFolder, onSettingsChange, expandedFolders, onToggleFolder, expandedOthers, onToggleOthers, onGoToDashboard, onGoToFolders, onGoToCharacterHub, onGoToPasswordManager, onGoToMailManager, activeStatuses = new Map(), onSettingsSaved, onBackupStart, onBackupSuccess, onBackupError }: SettingsProps) {
   const { user, isAdmin } = useAuth();
   const updates = useUpdateState();
   const platformAPI = usePlatformAPI();
@@ -396,10 +395,8 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
              showPasswordManager={settings.platformPreferences?.showPasswordManager ?? false}
              showMailManager={settings.platformPreferences?.showMailManager ?? false}
              showCharacterHub={settings.platformPreferences?.showCharacterHub ?? false}
-             showFreedcamp={settings.platformPreferences?.showFreedcamp ?? false}
              showDashboard={settings.platformPreferences?.showDashboard ?? true}
              onGoToCharacterHub={onGoToCharacterHub}
-             onGoToFreedcamp={onGoToFreedcamp}
              onGoToPasswordManager={onGoToPasswordManager}
              onGoToMailManager={onGoToMailManager}
              onEditProfile={handleEditProfile}
@@ -859,7 +856,7 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
           <div className="settings-section">
              <h3>Sidebar Configuration</h3>
              <p className="section-description">
-               Drag the items to reorder them and tick the ones you want to show. Add links to any web page (like Freedcamp) and edit their address at any time.
+               Drag the items to reorder them and tick the ones you want to show. Add links to any web page and edit their address at any time.
                Items above Folders appear at the top of the sidebar, the rest at the bottom. Changes apply when you save.
              </p>
              <SidebarOrderEditor

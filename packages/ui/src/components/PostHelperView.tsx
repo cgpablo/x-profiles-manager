@@ -37,7 +37,6 @@ interface PostHelperViewProps {
   showPasswordManager?: boolean;
   showMailManager?: boolean;
   showCharacterHub?: boolean;
-  showFreedcamp?: boolean;
   showDashboard?: boolean;
   onToggleAllFolders?: (expand: boolean) => void;
   onFoldersChange?: () => void;
@@ -104,7 +103,6 @@ export default function PostHelperView({
   showPasswordManager = false,
   showMailManager = false,
   showCharacterHub = false,
-  showFreedcamp = false,
   showDashboard = true,
   onToggleAllFolders,
   onFoldersChange,
@@ -633,7 +631,6 @@ export default function PostHelperView({
         showPasswordManager={showPasswordManager}
         showMailManager={showMailManager}
         showCharacterHub={showCharacterHub}
-        showFreedcamp={showFreedcamp}
         showDashboard={showDashboard}
         onToggleAllFolders={onToggleAllFolders}
       />

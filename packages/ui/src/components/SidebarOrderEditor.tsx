@@ -1,6 +1,6 @@
 /**
  * SidebarOrderEditor - Lista reordenable (arrastrando) para elegir qué elementos muestra la barra lateral y en qué
- * orden. Además de los elementos de la app, aquí se añaden, editan y borran los enlaces (Freedcamp y los tuyos).
+ * orden. Además de los elementos de la app, aquí se añaden, editan y borran los enlaces.
  */
 
 import React, { useState } from 'react';
@@ -203,7 +203,7 @@ export default function SidebarOrderEditor({ order, visibility, links, onOrderCh
           <h4>{draft.id === null ? 'Add a link' : 'Edit link'}</h4>
           <input
             className="input-field"
-            placeholder="Name (e.g. Freedcamp)"
+            placeholder="Name (e.g. Team wiki)"
             maxLength={MAX_LINK_LABEL}
             value={draft.label}
             autoFocus
@@ -212,7 +212,7 @@ export default function SidebarOrderEditor({ order, visibility, links, onOrderCh
           />
           <input
             className="input-field"
-            placeholder="Address (e.g. https://freedcamp.com/dashboard)"
+            placeholder="Address (e.g. https://example.com/page)"
             value={draft.url}
             spellCheck={false}
             onChange={(e) => setDraft({ ...draft, url: e.target.value })}

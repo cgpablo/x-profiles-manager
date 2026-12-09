@@ -1,5 +1,5 @@
 /**
- * SidebarLinkItem - Elemento de la barra lateral que abre una dirección web (p. ej. Freedcamp)
+ * SidebarLinkItem - Elemento de la barra lateral que abre una dirección web
  */
 
 import React from 'react';

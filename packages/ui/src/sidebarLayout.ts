@@ -2,7 +2,7 @@
  * Elementos de la barra lateral y su orden. Lo que va antes de `folders` se pinta encima del árbol de carpetas
  * y lo que va después, abajo (pegado al final).
  *
- * Hay elementos fijos de la app y enlaces que añade el usuario (Freedcamp es uno más). Los enlaces se identifican
+ * Hay elementos fijos de la app y enlaces que añade el usuario. Los enlaces se identifican
  * en el orden por su `id`.
  */
 

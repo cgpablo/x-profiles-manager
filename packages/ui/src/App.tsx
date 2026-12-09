@@ -127,7 +127,6 @@ function App() {
   const [showPasswordManager, setShowPasswordManager] = useState(false);
   const [showMailManager, setShowMailManager] = useState(false);
   const [showCharacterHub, setShowCharacterHub] = useState(false);
-  const [showFreedcamp, setShowFreedcamp] = useState(false);
   const [showDashboard, setShowDashboard] = useState(true);
   const [showPostHelper, setShowPostHelper] = useState(true);
   // Etiquetas de perfil que se muestran (los inactivos se ocultan por defecto); se recuerda entre sesiones
@@ -241,7 +240,6 @@ function App() {
       setShowPasswordManager(result.platformPreferences?.showPasswordManager ?? false);
       setShowMailManager(result.platformPreferences?.showMailManager ?? false);
       setShowCharacterHub(result.platformPreferences?.showCharacterHub ?? false);
-      setShowFreedcamp(result.platformPreferences?.showFreedcamp ?? false);
       setShowPostHelper(result.platformPreferences?.showPostHelper ?? true);
       const links = getSidebarLinks(result.platformPreferences);
       setSidebarLinks(links);
@@ -688,11 +686,9 @@ function App() {
                       showPasswordManager={showPasswordManager}
                       showMailManager={showMailManager}
                       showCharacterHub={showCharacterHub}
-                      showFreedcamp={showFreedcamp}
                       showDashboard={showDashboard}
                       showDirectory={showDirectory}
                    onGoToCharacterHub={() => setView('character-hub')}
-                   onGoToFreedcamp={() => {}}
                     onGoToPasswordManager={() => setView('password-manager')}
                     onGoToMailManager={() => setView('mail-manager')}
                    />
@@ -722,11 +718,9 @@ function App() {
                     showPasswordManager={showPasswordManager}
                     showMailManager={showMailManager}
                     showCharacterHub={showCharacterHub}
-                     showFreedcamp={showFreedcamp}
                      showDashboard={showDashboard}
                      showDirectory={showDirectory}
                      onGoToCharacterHub={() => setView('character-hub')}
-                     onGoToFreedcamp={() => {}}
                      onGoToPasswordManager={() => setView('password-manager')}
                      onGoToMailManager={() => setView('mail-manager')}
                    />
@@ -747,7 +741,6 @@ function App() {
                   onGoToDashboard={() => setView('dashboard')}
                   onGoToFolders={() => setView('folders')}
                   onGoToCharacterHub={() => setView('character-hub')}
-                  onGoToFreedcamp={() => {}}
                    onGoToPasswordManager={() => setView('password-manager')}
                    onGoToMailManager={() => setView('mail-manager')}
                    activeStatuses={activeStatuses}
@@ -788,7 +781,6 @@ function App() {
                      showPasswordManager={showPasswordManager}
                      showMailManager={showMailManager}
                      showCharacterHub={showCharacterHub}
-                      showFreedcamp={showFreedcamp}
                       showDashboard={showDashboard}
                       showDirectory={showDirectory}
                       onToggleAllFolders={handleToggleAllFolders}
@@ -820,7 +812,6 @@ function App() {
                      showPasswordManager={showPasswordManager}
                      showMailManager={showMailManager}
                      showCharacterHub={showCharacterHub}
-                     showFreedcamp={showFreedcamp}
                      showDashboard={showDashboard}
                      showDirectory={showDirectory}
                      onToggleAllFolders={handleToggleAllFolders}
@@ -850,7 +841,6 @@ function App() {
                      showPasswordManager={showPasswordManager}
                      showMailManager={showMailManager}
                      showCharacterHub={showCharacterHub}
-                     showFreedcamp={showFreedcamp}
                      showDashboard={showDashboard}
                      showDirectory={showDirectory}
                      onToggleAllFolders={handleToggleAllFolders}
@@ -879,7 +869,6 @@ function App() {
                     showPasswordManager={showPasswordManager}
                     showMailManager={showMailManager}
                     showCharacterHub={showCharacterHub}
-                    showFreedcamp={showFreedcamp}
                     showDashboard={showDashboard}
                     onToggleAllFolders={handleToggleAllFolders}
                   />

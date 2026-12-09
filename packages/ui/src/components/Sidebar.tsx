@@ -43,11 +43,9 @@ interface SidebarProps {
   onGoToPasswordManager?: () => void;
   onGoToMailManager?: () => void;
   onGoToCharacterHub?: () => void;
-  onGoToFreedcamp?: () => void;
   showPasswordManager?: boolean;
   showMailManager?: boolean;
   showCharacterHub?: boolean;
-  showFreedcamp?: boolean;
   showDashboard?: boolean;
   orderedProfiles?: Map<string | 'ungrouped', BrowserProfile[]>;
   onToggleAllFolders?: (expand: boolean) => void;
@@ -82,11 +80,9 @@ export default function Sidebar({
   onGoToPasswordManager,
   onGoToMailManager,
   onGoToCharacterHub,
-  onGoToFreedcamp,
   showPasswordManager = false,
   showMailManager = false,
   showCharacterHub = false,
-  showFreedcamp = false,
   showDashboard = true,
   orderedProfiles,
   onToggleAllFolders,

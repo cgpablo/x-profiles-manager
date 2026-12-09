@@ -51,11 +51,6 @@ export interface Kind {
   softDelete: boolean;
   /** Columnas de la clave primaria cuando no basta `pk` (p. ej. el id solo es único por usuario) */
   onConflict?: string;
-  /**
-   * En la primera sincronización de un dispositivo, lo que ya haya en la nube gana a lo local. Para entidades que
-   * un dispositivo nuevo inventa por defecto (p. ej. el enlace de Freedcamp): no deben pisar lo que el usuario cambió.
-   */
-  remoteWinsFirst?: boolean;
   /** Entidad única por cuenta o dispositivo: la primera vez gana lo que ya haya en la nube */
   singleton: boolean;
   /** Restringe las filas que se descargan (los ajustes de dispositivo solo traen los de este dispositivo) */
@@ -280,9 +275,8 @@ const sidebarLinksKind: Kind = {
   key: 'sidebarLinks',
   table: 'user_sidebar_links',
   pk: 'id',
-  // El id de un enlace ('freedcamp') solo es único por usuario
+  // El id de un enlace solo es único por usuario
   onConflict: 'user_id,id',
-  remoteWinsFirst: true,
   softDelete: true,
   singleton: false,
   fromSnapshot: (snapshot) =>

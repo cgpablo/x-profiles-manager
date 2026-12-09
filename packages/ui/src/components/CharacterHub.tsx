@@ -36,7 +36,6 @@ interface CharacterHubProps {
   showPasswordManager?: boolean;
   showMailManager?: boolean;
   showCharacterHub?: boolean;
-  showFreedcamp?: boolean;
   showDashboard?: boolean;
   showDirectory?: boolean;
   onToggleAllFolders?: (expand: boolean) => void;
@@ -63,7 +62,6 @@ export default function CharacterHub({
   showPasswordManager = false,
   showMailManager = false,
   showCharacterHub = true,
-  showFreedcamp = false,
   showDashboard = true,
   onToggleAllFolders,
 }: CharacterHubProps) {
@@ -233,7 +231,6 @@ export default function CharacterHub({
         showPasswordManager={showPasswordManager}
         showMailManager={showMailManager}
         showCharacterHub={showCharacterHub}
-        showFreedcamp={showFreedcamp}
         showDashboard={showDashboard}
         onToggleAllFolders={onToggleAllFolders}
         onGoToPasswordManager={onGoToPasswordManager}

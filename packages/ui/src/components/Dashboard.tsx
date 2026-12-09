@@ -36,16 +36,14 @@ interface DashboardProps {
   showPasswordManager?: boolean;
   showMailManager?: boolean;
   showCharacterHub?: boolean;
-  showFreedcamp?: boolean;
   showDashboard?: boolean;
   showDirectory?: boolean;
   onGoToCharacterHub?: () => void;
-  onGoToFreedcamp?: () => void;
   onGoToPasswordManager?: () => void;
   onGoToMailManager?: () => void;
 }
 
-export default function Dashboard({ folders, profiles: allProfiles, selectedFolderId, onSelectFolder, onProfilesChange, onFoldersChange, expandedFolders, onToggleFolder, expandedOthers, onToggleOthers, onGoToDashboard, onGoToSettings, onGoToFolders, onOrderChange, activeStatuses = new Map(), onToggleAllFolders, showPasswordManager = false, showMailManager = false, showCharacterHub = false, showFreedcamp = false, showDashboard = true, onGoToCharacterHub, onGoToFreedcamp, onGoToPasswordManager, onGoToMailManager }: DashboardProps) {
+export default function Dashboard({ folders, profiles: allProfiles, selectedFolderId, onSelectFolder, onProfilesChange, onFoldersChange, expandedFolders, onToggleFolder, expandedOthers, onToggleOthers, onGoToDashboard, onGoToSettings, onGoToFolders, onOrderChange, activeStatuses = new Map(), onToggleAllFolders, showPasswordManager = false, showMailManager = false, showCharacterHub = false, showDashboard = true, onGoToCharacterHub, onGoToPasswordManager, onGoToMailManager }: DashboardProps) {
   const platformAPI = usePlatformAPI();
   // Los perfiles con una etiqueta oculta no aparecen (el filtro se elige en el botón de etiquetas de la vista de carpetas)
   const { visibleLabels } = useContext(ProfileLabelFilterContext);
@@ -447,10 +445,8 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
                       showPasswordManager={showPasswordManager}
                       showMailManager={showMailManager}
                       showCharacterHub={showCharacterHub}
-                      showFreedcamp={showFreedcamp}
                       showDashboard={showDashboard}
                       onGoToCharacterHub={onGoToCharacterHub}
-                      onGoToFreedcamp={onGoToFreedcamp}
                       onGoToPasswordManager={onGoToPasswordManager}
                       onGoToMailManager={onGoToMailManager}
              />

@@ -45,7 +45,6 @@ interface PasswordManagerViewProps {
   showPasswordManager?: boolean;
   showMailManager?: boolean;
   showCharacterHub?: boolean;
-  showFreedcamp?: boolean;
   showDashboard?: boolean;
   showDirectory?: boolean;
   onToggleAllFolders?: (expand: boolean) => void;
@@ -73,7 +72,6 @@ export default function PasswordManagerView({
   showPasswordManager = true,
   showMailManager = false,
   showCharacterHub = false,
-  showFreedcamp = false,
   showDashboard = true,
   onToggleAllFolders,
   onFoldersChange,
@@ -256,7 +254,6 @@ export default function PasswordManagerView({
         showPasswordManager={showPasswordManager}
         showMailManager={showMailManager}
         showCharacterHub={showCharacterHub}
-        showFreedcamp={showFreedcamp}
         showDashboard={showDashboard}
         onToggleAllFolders={onToggleAllFolders}
       />

@@ -1,23 +1,12 @@
 import { AppSettings, SidebarLink } from './types';
 
-export const FREEDCAMP_LINK_ID = 'freedcamp';
 export const MAX_LINK_LABEL = 30;
 
-/** El enlace que traía la app de serie. Sigue siendo un enlace más: se puede editar, ocultar y borrar. */
-export const defaultFreedcampLink = (visible: boolean): SidebarLink => ({
-  id: FREEDCAMP_LINK_ID,
-  label: 'Freedcamp',
-  url: 'https://freedcamp.com/dashboard',
-  visible,
-});
-
 /**
- * Enlaces de la barra lateral. Mientras no se hayan tocado (`sidebarLinks` sin definir) sale el de Freedcamp,
- * visible o no según el antiguo interruptor `showFreedcamp`, para que quien ya lo usaba no note nada.
+ * Enlaces de la barra lateral. La app no trae ninguno: cada usuario añade los suyos (y se sincronizan con su cuenta).
  */
 export function getSidebarLinks(prefs: AppSettings['platformPreferences'] | undefined): SidebarLink[] {
-  if (prefs?.sidebarLinks) return prefs.sidebarLinks;
-  return [defaultFreedcampLink(prefs?.showFreedcamp ?? false)];
+  return prefs?.sidebarLinks ?? [];
 }
 
 /**

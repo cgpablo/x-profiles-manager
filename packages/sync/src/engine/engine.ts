@@ -539,8 +539,6 @@ export class SyncEngine {
       // Un ajuste único que nunca se ha sincronizado desde aquí: si la nube ya tiene valores propios
       // (la fila se ha modificado desde que se creó), esos mandan. Si es la fila por defecto, manda lo local.
       if (kind.singleton && !known && pending && row.updated_at !== row.created_at) pending = undefined;
-      // Una entidad inventada por defecto en este dispositivo no pisa lo que ya hay en la nube
-      if (kind.remoteWinsFirst && !known && pending) pending = undefined;
 
       if (pending && pending.ts >= remoteTs) continue;
       delete st.pending[id];

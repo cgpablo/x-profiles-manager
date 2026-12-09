@@ -40,16 +40,14 @@ interface FoldersProps {
   showPasswordManager?: boolean;
   showMailManager?: boolean;
   showCharacterHub?: boolean;
-  showFreedcamp?: boolean;
   showDashboard?: boolean;
   showDirectory?: boolean;
   onGoToCharacterHub?: () => void;
-  onGoToFreedcamp?: () => void;
   onGoToPasswordManager?: () => void;
   onGoToMailManager?: () => void;
 }
 
-export default function Folders({ folders, profiles, selectedFolderId, onSelectFolder, onProfilesChange, onFoldersChange, expandedFolders, onToggleFolder, expandedOthers, onToggleOthers, onGoToDashboard, onGoToSettings, onGoToFolders, activeStatuses = new Map(), searchQuery = '', onlyProfileId = null, showAddCard = true, onToggleAllFolders, showPasswordManager = false, showMailManager = false, showCharacterHub = false, showFreedcamp = false, showDashboard = true, showDirectory = false, onGoToCharacterHub, onGoToFreedcamp, onGoToPasswordManager, onGoToMailManager }: FoldersProps) {  const platformAPI = usePlatformAPI();
+export default function Folders({ folders, profiles, selectedFolderId, onSelectFolder, onProfilesChange, onFoldersChange, expandedFolders, onToggleFolder, expandedOthers, onToggleOthers, onGoToDashboard, onGoToSettings, onGoToFolders, activeStatuses = new Map(), searchQuery = '', onlyProfileId = null, showAddCard = true, onToggleAllFolders, showPasswordManager = false, showMailManager = false, showCharacterHub = false, showDashboard = true, showDirectory = false, onGoToCharacterHub, onGoToPasswordManager, onGoToMailManager }: FoldersProps) {  const platformAPI = usePlatformAPI();
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [createModalFolderId, setCreateModalFolderId] = useState<string | undefined>(undefined);
@@ -281,10 +279,8 @@ export default function Folders({ folders, profiles, selectedFolderId, onSelectF
                   showPasswordManager={showPasswordManager}
                  showMailManager={showMailManager}
                  showCharacterHub={showCharacterHub}
-                 showFreedcamp={showFreedcamp}
                  showDashboard={showDashboard}
                  onGoToCharacterHub={onGoToCharacterHub}
-                 onGoToFreedcamp={onGoToFreedcamp}
                  onGoToPasswordManager={onGoToPasswordManager}
                  onGoToMailManager={onGoToMailManager}
               />
