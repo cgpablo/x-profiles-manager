@@ -572,3 +572,25 @@
     flex: 1;
   }
 }
+
+/* Modal de perfil: cabecera y botonera fijas, el contenido es lo que se desplaza */
+.profile-modal .modal-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--bg-secondary);
+}
+
+.profile-modal .modal-form {
+  padding-bottom: 0;
+}
+
+.profile-modal .modal-form .modal-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  margin: 1.25rem -1.5rem 0;
+  padding: 1rem 1.5rem;
+  background: var(--bg-secondary);
+  border-top: 1px solid var(--border);
+}

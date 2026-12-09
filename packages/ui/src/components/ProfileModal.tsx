@@ -318,7 +318,7 @@ export default function ProfileModal({
 
   return (
     <div className="modal-overlay">
-      <div className="modal-content" ref={modalRef}>
+      <div className="modal-content profile-modal" ref={modalRef}>
         <div className="modal-header">
           <h2>{isEdit ? 'Edit Profile' : 'Create New Profile'}</h2>
           <button className="modal-close" onClick={onClose}><X size={14} weight="Outline" /></button>
@@ -526,7 +526,7 @@ export default function ProfileModal({
                     disabled={loading}
                   />
                   {passwordDropdownOpen && (
-                    <div className="pm-profile-dropdown">
+                    <div className="pm-profile-dropdown pm-profile-dropdown-up">
                       <button
                         type="button"
                         className="pm-profile-option pm-profile-option-new"
@@ -595,7 +595,7 @@ export default function ProfileModal({
                     disabled={loading}
                   />
                   {pinDropdownOpen && (
-                    <div className="pm-profile-dropdown">
+                    <div className="pm-profile-dropdown pm-profile-dropdown-up">
                       <button
                         type="button"
                         className="pm-profile-option pm-profile-option-new"
@@ -664,7 +664,7 @@ export default function ProfileModal({
                     disabled={loading}
                   />
                   {mailDropdownOpen && (
-                    <div className="pm-profile-dropdown">
+                    <div className="pm-profile-dropdown pm-profile-dropdown-up">
                       <button
                         type="button"
                         className="pm-profile-option pm-profile-option-new"
