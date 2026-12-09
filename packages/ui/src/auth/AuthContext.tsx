@@ -1,17 +1,47 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  changePassphrase as changeAccountPassphrase,
+  dekStoreKey,
+  decodeDek,
+  encodeDek,
+  fetchUserKeys,
   getSession,
   isSyncConfigured,
   onAuthChange,
   resetSyncState,
   signInWithGoogle,
   signOut as signOutOfAccount,
+  setupEncryption,
   SyncEngine,
+  unlockEncryption,
+  unlockEncryptionWithRecoveryKey,
 } from '@xpm/sync';
+import type { UserKeysRow } from '@xpm/sync';
 import type { DevicePlatform, SyncStatus } from '@xpm/sync';
 import { getPlatformAPI } from '../platform';
 import LoginScreen from '../components/LoginScreen';
 import AccountSwitchPrompt from '../components/AccountSwitchPrompt';
+
+/**
+ * Cifrado extremo a extremo de contraseñas y correos:
+ * - `none`: la cuenta aún no lo ha configurado.
+ * - `locked`: configurado, pero este dispositivo no tiene la clave (hay que escribir la passphrase).
+ * - `unlocked`: este dispositivo tiene la clave y sincroniza contraseñas y correos.
+ */
+export type EncryptionState = 'unknown' | 'none' | 'locked' | 'unlocked';
+
+export interface EncryptionApi {
+  state: EncryptionState;
+  /** false si en este dispositivo la clave no se puede guardar y se volverá a pedir al reiniciar */
+  persisted: boolean;
+  /** Crea las claves de la cuenta y devuelve la clave de recuperación, que solo se muestra una vez */
+  enable: (passphrase: string) => Promise<string>;
+  unlock: (passphrase: string) => Promise<void>;
+  unlockWithRecoveryKey: (recoveryKey: string) => Promise<void>;
+  /** Olvida la clave en este dispositivo: deja de sincronizar contraseñas y correos aquí */
+  lock: () => Promise<void>;
+  changePassphrase: (current: string, next: string) => Promise<void>;
+}
 
 export interface AccountUser {
   id: string;
@@ -33,6 +63,7 @@ interface AuthContextValue {
    * Los datos de este dispositivo pertenecen a la cuenta con la que se iniciaron. Si inicia sesión otra,
    * hay que decidir qué hacer con ellos antes de dejarla pasar y sincronizar.
    */
+  encryption: EncryptionApi;
   ownership: 'pending' | 'ok' | 'conflict';
   previousOwnerEmail: string | null;
   resolveOwnership: (choice: 'clear' | 'keep') => Promise<void>;
@@ -49,6 +80,15 @@ const AuthContext = createContext<AuthContextValue>({
   user: null,
   syncStatus: null,
   syncNow: async () => {},
+  encryption: {
+    state: 'unknown',
+    persisted: true,
+    enable: async () => '',
+    unlock: async () => {},
+    unlockWithRecoveryKey: async () => {},
+    lock: async () => {},
+    changePassphrase: async () => {},
+  },
   ownership: 'ok',
   previousOwnerEmail: null,
   resolveOwnership: async () => {},
@@ -157,11 +197,113 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [userId, userEmail]
   );
 
+  const [encryptionState, setEncryptionState] = useState<EncryptionState>('unknown');
+  const [persisted, setPersisted] = useState(true);
+  const [dek, setDek] = useState<Uint8Array | null>(null);
+  const dekRef = useRef<Uint8Array | null>(null);
+  dekRef.current = dek;
+  const keysRowRef = useRef<UserKeysRow | null>(null);
+
+  // Al iniciar sesión: ¿la cuenta tiene cifrado? ¿y este dispositivo tiene la clave?
+  useEffect(() => {
+    setDek(null);
+    keysRowRef.current = null;
+    if (!userId || ownership !== 'ok') {
+      setEncryptionState('unknown');
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const row = await fetchUserKeys(userId);
+        if (cancelled) return;
+        keysRowRef.current = row;
+        if (!row) return setEncryptionState('none');
+        const stored = await getPlatformAPI().secureStore.get(dekStoreKey(userId)).catch(() => null);
+        if (cancelled) return;
+        if (stored) {
+          setDek(decodeDek(stored));
+          setEncryptionState('unlocked');
+        } else {
+          setEncryptionState('locked');
+        }
+      } catch (error) {
+        // Sin red no sabemos cómo está la cuenta: se trata como bloqueada y se reintentará al volver a entrar
+        console.warn('No se pudo comprobar el cifrado de la cuenta', error);
+        if (!cancelled) setEncryptionState('locked');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, ownership]);
+
+  const storeDek = useCallback(
+    async (key: Uint8Array) => {
+      if (!userId) return;
+      const saved = await getPlatformAPI()
+        .secureStore.set(dekStoreKey(userId), encodeDek(key))
+        .catch(() => false);
+      setPersisted(saved);
+      setDek(key);
+      setEncryptionState('unlocked');
+    },
+    [userId]
+  );
+
+  const requireRow = async (): Promise<UserKeysRow> => {
+    const row = keysRowRef.current ?? (userId ? await fetchUserKeys(userId) : null);
+    if (!row) throw new Error('Esta cuenta no tiene el cifrado configurado');
+    keysRowRef.current = row;
+    return row;
+  };
+
+  const encryption = useMemo<EncryptionApi>(
+    () => ({
+      state: encryptionState,
+      persisted,
+      enable: async (passphrase) => {
+        if (!userId) throw new Error('No hay sesión iniciada');
+        const created = await setupEncryption(userId, passphrase);
+        keysRowRef.current = await fetchUserKeys(userId);
+        await storeDek(created.dek);
+        return created.recoveryKey;
+      },
+      unlock: async (passphrase) => {
+        if (!userId) return;
+        await storeDek(await unlockEncryption(userId, await requireRow(), passphrase));
+      },
+      unlockWithRecoveryKey: async (recoveryKey) => {
+        if (!userId) return;
+        await storeDek(unlockEncryptionWithRecoveryKey(userId, await requireRow(), recoveryKey));
+      },
+      lock: async () => {
+        if (!userId) return;
+        await getPlatformAPI().secureStore.remove(dekStoreKey(userId)).catch(() => {});
+        setDek(null);
+        setEncryptionState('locked');
+      },
+      changePassphrase: async (current, next) => {
+        if (!userId) return;
+        // Se exige la passphrase actual aunque la clave ya esté en el dispositivo: es una operación delicada
+        const key = await unlockEncryption(userId, await requireRow(), current);
+        await changeAccountPassphrase(userId, key, next);
+        keysRowRef.current = await fetchUserKeys(userId);
+      },
+    }),
+    // requireRow solo usa refs y userId
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [encryptionState, persisted, userId, storeDek]
+  );
+
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const engineRef = useRef<SyncEngine | null>(null);
 
+  // El motor espera a saber si este dispositivo tiene la clave: arrancar sin ella y luego con ella
+  // re-subiría todos los perfiles en cada inicio (el PIN forma parte de la fila del perfil).
+  const encryptionKnown = encryptionState !== 'unknown';
   useEffect(() => {
-    if (!userId || ownership !== 'ok') {
+    if (!userId || ownership !== 'ok' || !encryptionKnown) {
       setSyncStatus(null);
       return;
     }
@@ -173,6 +315,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         userId,
         device,
         local: getPlatformAPI().sync,
+        dek: dekRef.current,
         onLocalDataChanged: () => window.dispatchEvent(new Event(DATA_SYNCED_EVENT)),
       });
       engineRef.current = engine;
@@ -186,7 +329,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       engineRef.current?.stop();
       engineRef.current = null;
     };
-  }, [userId, ownership]);
+  }, [userId, ownership, encryptionKnown]);
+
+  // La clave aparece o desaparece (desbloqueo, bloqueo): el motor empieza o deja de sincronizar secretos
+  useEffect(() => {
+    engineRef.current?.setDek(dek);
+  }, [dek]);
 
   const syncNow = useCallback(async () => {
     await engineRef.current?.syncNow();
@@ -201,8 +349,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ configured, loading, user, syncStatus, syncNow, ownership, previousOwnerEmail, resolveOwnership, signIn, signOut }),
-    [configured, loading, user, syncStatus, syncNow, ownership, previousOwnerEmail, resolveOwnership, signIn, signOut]
+    () => ({
+      configured,
+      loading,
+      user,
+      syncStatus,
+      syncNow,
+      encryption,
+      ownership,
+      previousOwnerEmail,
+      resolveOwnership,
+      signIn,
+      signOut,
+    }),
+    [configured, loading, user, syncStatus, syncNow, encryption, ownership, previousOwnerEmail, resolveOwnership, signIn, signOut]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

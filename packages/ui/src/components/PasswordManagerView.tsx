@@ -8,6 +8,8 @@ import { Pen, Trash } from 'reicon-react';
 import type { BrowserProfile, ProfileFolder } from '@xpm/core';
 import { usePlatformAPI } from '../hooks/usePlatformAPI';
 import Sidebar from './Sidebar';
+import EncryptionNotice from './EncryptionNotice';
+import { DATA_SYNCED_EVENT } from '../auth/AuthContext';
 import CreatePasswordModal from './CreatePasswordModal';
 import ProfileAvatar from './ProfileAvatar';
 import ProfileModal from './ProfileModal';
@@ -193,6 +195,12 @@ export default function PasswordManagerView({
     loadEntries();
   }, []);
 
+  // Llegan cambios de otro dispositivo: se vuelve a leer la lista
+  useEffect(() => {
+    window.addEventListener(DATA_SYNCED_EVENT, loadEntries);
+    return () => window.removeEventListener(DATA_SYNCED_EVENT, loadEntries);
+  }, []);
+
   // This view is kept mounted (hidden via display:none) even when not selected, so a password
   // link made elsewhere (e.g. editing a profile from the Dashboard) never triggers a refetch
   // on its own. Refresh whenever the user actually navigates into this view.
@@ -269,6 +277,8 @@ export default function PasswordManagerView({
             </button>
           </div>
         </div>
+
+        <EncryptionNotice onGoToSettings={onGoToSettings} />
 
         {loading ? (
           <div className="pw-manager-empty">

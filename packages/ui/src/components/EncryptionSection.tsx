@@ -1,0 +1,358 @@
+/**
+ * EncryptionSection - Cifrado extremo a extremo de contraseñas y correos (alta, desbloqueo, cambio de passphrase)
+ */
+
+import { useState } from 'react';
+import { MIN_PASSPHRASE_LENGTH } from '@xpm/sync';
+import { useAuth } from '../auth/AuthContext';
+import { useCapabilities } from '../hooks/usePlatformAPI';
+import './EncryptionSection.css';
+
+type Dialog = 'setup' | 'recovery-key' | 'change' | 'use-recovery' | null;
+
+/** Estimación gruesa: longitud y variedad. Solo orienta; el mínimo real lo impone la longitud. */
+function strengthOf(passphrase: string): { score: number; label: string; color: string } {
+  let score = Math.min(passphrase.length / 20, 1) * 3;
+  if (/[a-z]/.test(passphrase) && /[A-Z]/.test(passphrase)) score += 0.5;
+  if (/\d/.test(passphrase)) score += 0.25;
+  if (/[^A-Za-z0-9\s]/.test(passphrase)) score += 0.25;
+  if (/\s/.test(passphrase)) score += 0.5; // frases con varias palabras
+  const pct = Math.min(score / 4.5, 1);
+  if (passphrase.length < MIN_PASSPHRASE_LENGTH) return { score: Math.max(pct, 0.05), label: 'Too short', color: '#ef4444' };
+  if (pct < 0.6) return { score: pct, label: 'OK', color: '#f59e0b' };
+  return { score: pct, label: 'Strong', color: '#10b981' };
+}
+
+function PassphraseField({
+  label,
+  value,
+  onChange,
+  autoFocus,
+  showStrength,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoFocus?: boolean;
+  showStrength?: boolean;
+}) {
+  const strength = strengthOf(value);
+  return (
+    <div className="setting-item" style={{ marginBottom: 0 }}>
+      <label>{label}</label>
+      <input
+        className="input-field"
+        type="password"
+        autoComplete="off"
+        value={value}
+        autoFocus={autoFocus}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {showStrength && value && (
+        <>
+          <div className="encryption-strength" aria-hidden="true">
+            <span style={{ width: `${strength.score * 100}%`, background: strength.color }} />
+          </div>
+          <p className="encryption-hint">{strength.label}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Modal({ title, onClose, busy, children, footer }: {
+  title: string;
+  onClose?: () => void;
+  busy: boolean;
+  children: React.ReactNode;
+  footer: React.ReactNode;
+}) {
+  return (
+    <div className="modal-overlay" onClick={() => !busy && onClose?.()}>
+      <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
+        <div className="modal-header">
+          <h2>{title}</h2>
+        </div>
+        <div className="modal-body">{children}</div>
+        <div className="modal-footer">{footer}</div>
+      </div>
+    </div>
+  );
+}
+
+export default function EncryptionSection() {
+  const { user, encryption } = useAuth();
+  const caps = useCapabilities();
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [passphrase, setPassphrase] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [current, setCurrent] = useState('');
+  const [recoveryInput, setRecoveryInput] = useState('');
+  const [recoveryKey, setRecoveryKey] = useState('');
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  if (!user || encryption.state === 'unknown') return null;
+
+  const reset = () => {
+    setDialog(null);
+    setPassphrase('');
+    setConfirm('');
+    setCurrent('');
+    setRecoveryInput('');
+    setRecoveryKey('');
+    setAcknowledged(false);
+    setCopied(false);
+    setError(null);
+  };
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const passphraseProblem =
+    passphrase.length < MIN_PASSPHRASE_LENGTH
+      ? `At least ${MIN_PASSPHRASE_LENGTH} characters`
+      : passphrase !== confirm
+        ? 'The passphrases do not match'
+        : null;
+
+  const handleEnable = () =>
+    run(async () => {
+      const key = await encryption.enable(passphrase);
+      setRecoveryKey(key);
+      setPassphrase('');
+      setConfirm('');
+      setDialog('recovery-key');
+    });
+
+  const handleUnlock = () =>
+    run(async () => {
+      await encryption.unlock(current);
+      reset();
+    });
+
+  const handleUnlockWithRecovery = () =>
+    run(async () => {
+      await encryption.unlockWithRecoveryKey(recoveryInput);
+      reset();
+    });
+
+  const handleChange = () =>
+    run(async () => {
+      await encryption.changePassphrase(current, passphrase);
+      reset();
+    });
+
+  const copyRecoveryKey = async () => {
+    await navigator.clipboard.writeText(recoveryKey).catch(() => {});
+    setCopied(true);
+  };
+
+  const downloadRecoveryKey = () => {
+    const blob = new Blob(
+      [`RP Buddy recovery key\n${user.email}\n\n${recoveryKey}\n\nKeep this somewhere safe. Anyone with it (and access to your account) can read your passwords.\n`],
+      { type: 'text/plain' }
+    );
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'rp-buddy-recovery-key.txt';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="settings-section">
+      <h3>Passwords &amp; emails sync</h3>
+
+      {encryption.state === 'none' && (
+        <div className="setting-item">
+          <p className="section-description">
+            Sync your passwords and emails across your devices. They are encrypted on this device with a passphrase only
+            you know, so nobody else can read them, not even us. Without it (or the recovery key) they cannot be
+            recovered.
+          </p>
+          <button className="btn-primary" onClick={() => setDialog('setup')}>
+            Enable encrypted sync
+          </button>
+        </div>
+      )}
+
+      {encryption.state === 'locked' && (
+        <div className="setting-item">
+          <div className="encryption-status">
+            <span className="encryption-dot encryption-dot-off" /> Locked on this device
+          </div>
+          <p className="section-description">
+            This account has encrypted sync, but this device does not have the key yet. Enter your passphrase to sync
+            passwords and emails here.
+          </p>
+          <div className="encryption-fields">
+            <PassphraseField label="Passphrase" value={current} onChange={setCurrent} />
+          </div>
+          <div className="encryption-actions">
+            <button className="btn-primary" onClick={handleUnlock} disabled={busy || !current}>
+              {busy ? 'Unlocking…' : 'Unlock'}
+            </button>
+            <button className="btn-secondary" onClick={() => setDialog('use-recovery')} disabled={busy}>
+              Use recovery key
+            </button>
+          </div>
+          {error && dialog === null && <p className="encryption-error" role="alert">{error}</p>}
+        </div>
+      )}
+
+      {encryption.state === 'unlocked' && (
+        <div className="setting-item">
+          <div className="encryption-status">
+            <span className="encryption-dot encryption-dot-on" /> Syncing passwords and emails
+          </div>
+          {!encryption.persisted && (
+            <p className="encryption-hint">
+              This device cannot store the key securely, so you will be asked for the passphrase again next time.
+            </p>
+          )}
+          <div className="encryption-actions">
+            <button className="btn-secondary" onClick={() => setDialog('change')}>
+              Change passphrase
+            </button>
+            <button className="btn-secondary" onClick={() => run(encryption.lock)} disabled={busy}>
+              Lock on this device
+            </button>
+          </div>
+          <p className="encryption-hint">
+            Locking removes the key from this device. Your local passwords stay, but they stop syncing until you unlock
+            again.
+          </p>
+        </div>
+      )}
+
+      {dialog === 'setup' && (
+        <Modal
+          title="Enable encrypted sync"
+          onClose={reset}
+          busy={busy}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={reset} disabled={busy}>Cancel</button>
+              <button className="btn-primary" onClick={handleEnable} disabled={busy || passphraseProblem !== null}>
+                {busy ? 'Creating keys…' : 'Continue'}
+              </button>
+            </>
+          }
+        >
+          <p>
+            Choose a passphrase. It never leaves this device, and <strong>we cannot recover it</strong>. A long phrase of
+            several words works best.
+          </p>
+          <div className="encryption-fields">
+            <PassphraseField label="Passphrase" value={passphrase} onChange={setPassphrase} autoFocus showStrength />
+            <PassphraseField label="Repeat passphrase" value={confirm} onChange={setConfirm} />
+          </div>
+          {passphrase && passphraseProblem && <p className="encryption-hint">{passphraseProblem}</p>}
+          {busy && <p className="encryption-hint">This takes a few seconds on purpose: it protects against guessing.</p>}
+          {error && <p className="encryption-error" role="alert">{error}</p>}
+        </Modal>
+      )}
+
+      {dialog === 'recovery-key' && (
+        <Modal
+          title="Save your recovery key"
+          busy={false}
+          footer={
+            <button className="btn-primary" onClick={reset} disabled={!acknowledged}>
+              Done
+            </button>
+          }
+        >
+          <p>
+            If you forget your passphrase, this key is the <strong>only</strong> way to get your passwords back. It is
+            shown just once. Store it somewhere safe, like a password manager or a printed copy.
+          </p>
+          <div className="recovery-key-box">{recoveryKey}</div>
+          <div className="encryption-actions">
+            <button className="btn-secondary" onClick={copyRecoveryKey}>{copied ? 'Copied' : 'Copy'}</button>
+            {!caps.browserView && (
+              <button className="btn-secondary" onClick={downloadRecoveryKey}>Save as file</button>
+            )}
+          </div>
+          <label className="recovery-ack">
+            <input type="checkbox" checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} />
+            <span>I have saved my recovery key</span>
+          </label>
+        </Modal>
+      )}
+
+      {dialog === 'use-recovery' && (
+        <Modal
+          title="Unlock with recovery key"
+          onClose={reset}
+          busy={busy}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={reset} disabled={busy}>Cancel</button>
+              <button className="btn-primary" onClick={handleUnlockWithRecovery} disabled={busy || !recoveryInput.trim()}>
+                {busy ? 'Unlocking…' : 'Unlock'}
+              </button>
+            </>
+          }
+        >
+          <p>Enter the recovery key you saved when you enabled encrypted sync.</p>
+          <div className="encryption-fields">
+            <input
+              className="input-field"
+              autoComplete="off"
+              autoFocus
+              spellCheck={false}
+              placeholder="XXXX-XXXX-XXXX-…"
+              value={recoveryInput}
+              onChange={(e) => setRecoveryInput(e.target.value)}
+            />
+          </div>
+          {error && <p className="encryption-error" role="alert">{error}</p>}
+        </Modal>
+      )}
+
+      {dialog === 'change' && (
+        <Modal
+          title="Change passphrase"
+          onClose={reset}
+          busy={busy}
+          footer={
+            <>
+              <button className="btn-secondary" onClick={reset} disabled={busy}>Cancel</button>
+              <button
+                className="btn-primary"
+                onClick={handleChange}
+                disabled={busy || !current || passphraseProblem !== null}
+              >
+                {busy ? 'Changing…' : 'Change passphrase'}
+              </button>
+            </>
+          }
+        >
+          <p>Your passwords are not re-encrypted: only the key that protects them changes. Your recovery key keeps working.</p>
+          <div className="encryption-fields">
+            <PassphraseField label="Current passphrase" value={current} onChange={setCurrent} autoFocus />
+            <PassphraseField label="New passphrase" value={passphrase} onChange={setPassphrase} showStrength />
+            <PassphraseField label="Repeat new passphrase" value={confirm} onChange={setConfirm} />
+          </div>
+          {passphrase && passphraseProblem && <p className="encryption-hint">{passphraseProblem}</p>}
+          {error && <p className="encryption-error" role="alert">{error}</p>}
+        </Modal>
+      )}
+    </div>
+  );
+}
