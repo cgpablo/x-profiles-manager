@@ -431,7 +431,7 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
             <h3>About</h3>
             <div className="info-item">
               <strong>App Version</strong>
-              <span>2.0.0</span>
+              <span>3.0.0</span>
             </div>
             {caps.profilesDir && (
               <div className="info-item">
