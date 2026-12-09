@@ -5,6 +5,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { getPlatformAPI } from '../platform';
 import { X, Folder } from 'reicon-react';
 import type { BrowserProfile, ProfileLabel } from '@xpm/core';
@@ -12,6 +13,8 @@ import { LABEL_FACE, PROFILE_LABELS } from '../profileLabels';
 import { usePlatformAPI, useCapabilities } from '../hooks/usePlatformAPI';
 import { useModalClose } from '../hooks/useModalClose';
 import ColorPicker from './ColorPicker';
+import CreatePasswordModal from './CreatePasswordModal';
+import CreateMailModal from './CreateMailModal';
 import './CreateProfileModal.css';
 import './CreatePasswordModal.css';
 import './ProfileLabel.css';
@@ -48,7 +51,10 @@ export default function ProfileModal({
   const isEdit = profile !== undefined;
   const platformAPI = usePlatformAPI();
   const caps = useCapabilities();
-  const modalRef = useModalClose({ onClose });
+  // Mientras hay un modal de "nuevo" encima, este no debe cerrarse con Escape ni con clics fuera
+  const [creating, setCreating] = useState<'password' | 'pin' | 'mail' | null>(null);
+  const [allProfiles, setAllProfiles] = useState<BrowserProfile[]>([]);
+  const modalRef = useModalClose({ onClose, isOpen: creating === null });
 
   // Profile fields
   const [name, setName] = useState(isEdit ? profile.name : '');
@@ -276,6 +282,36 @@ export default function ProfileModal({
     return m.email.toLowerCase().includes(mailSearch.toLowerCase());
   });
 
+  const openCreate = async (kind: 'password' | 'pin' | 'mail') => {
+    try {
+      setAllProfiles(await getPlatformAPI().profiles.getAll());
+    } catch {
+      setAllProfiles([]);
+    }
+    setCreating(kind);
+  };
+
+  // Tras crear una entrada nueva se recarga la lista y se selecciona la que no existía antes
+  const handleCreated = async () => {
+    const kind = creating;
+    setCreating(null);
+    try {
+      if (kind === 'mail') {
+        const fresh = await getPlatformAPI().mails.getAll();
+        const added = fresh.find((m) => !mails.some((o) => o.id === m.id));
+        setMails(fresh);
+        if (added) setSelectedMailId(added.id);
+      } else {
+        const fresh = await getPlatformAPI().passwords.getAll();
+        const added = fresh.find((pw) => !passwords.some((o) => o.id === pw.id));
+        setPasswords(fresh);
+        if (added) (kind === 'pin' ? setSelectedPinPasswordId : setSelectedPasswordId)(added.id);
+      }
+    } catch (err) {
+      console.error('Error reloading after create:', err);
+    }
+  };
+
   const selectedPassword = passwords.find(pw => pw.id === selectedPasswordId);
   const selectedPin = passwords.find(pw => pw.id === selectedPinPasswordId);
   const selectedMail = mails.find(m => m.id === selectedMailId);
@@ -489,8 +525,26 @@ export default function ProfileModal({
                     placeholder="Search password..."
                     disabled={loading}
                   />
-                  {passwordDropdownOpen && filteredPasswords.length > 0 && (
+                  {passwordDropdownOpen && (
                     <div className="pm-profile-dropdown">
+                      <button
+                        type="button"
+                        className="pm-profile-option pm-profile-option-new"
+                        onClick={() => {
+                          void openCreate('password');
+                          setPasswordDropdownOpen(false);
+                          setPinDropdownOpen(false);
+                          setMailDropdownOpen(false);
+                        }}
+                      >
+                        + New
+                      </button>
+                      <div className="pm-profile-dropdown-divider" />
+                      {filteredPasswords.length === 0 && (
+                        <div className="pm-profile-dropdown-empty">
+                          <span>No matches</span>
+                        </div>
+                      )}
                       {filteredPasswords.slice(0, 8).map((pw) => (
                         <button
                           key={pw.id}
@@ -505,11 +559,6 @@ export default function ProfileModal({
                           {pw.name}
                         </button>
                       ))}
-                    </div>
-                  )}
-                  {passwordDropdownOpen && passwordSearch.trim() && filteredPasswords.length === 0 && (
-                    <div className="pm-profile-dropdown pm-profile-dropdown-empty">
-                      <span>No matches</span>
                     </div>
                   )}
                 </div>
@@ -545,8 +594,26 @@ export default function ProfileModal({
                     placeholder="Search password..."
                     disabled={loading}
                   />
-                  {pinDropdownOpen && filteredPins.length > 0 && (
+                  {pinDropdownOpen && (
                     <div className="pm-profile-dropdown">
+                      <button
+                        type="button"
+                        className="pm-profile-option pm-profile-option-new"
+                        onClick={() => {
+                          void openCreate('pin');
+                          setPasswordDropdownOpen(false);
+                          setPinDropdownOpen(false);
+                          setMailDropdownOpen(false);
+                        }}
+                      >
+                        + New
+                      </button>
+                      <div className="pm-profile-dropdown-divider" />
+                      {filteredPins.length === 0 && (
+                        <div className="pm-profile-dropdown-empty">
+                          <span>No matches</span>
+                        </div>
+                      )}
                       {filteredPins.slice(0, 8).map((pw) => (
                         <button
                           key={pw.id}
@@ -561,11 +628,6 @@ export default function ProfileModal({
                           {pw.name}
                         </button>
                       ))}
-                    </div>
-                  )}
-                  {pinDropdownOpen && pinSearch.trim() && filteredPins.length === 0 && (
-                    <div className="pm-profile-dropdown pm-profile-dropdown-empty">
-                      <span>No matches</span>
                     </div>
                   )}
                 </div>
@@ -601,8 +663,26 @@ export default function ProfileModal({
                     placeholder="Search mail..."
                     disabled={loading}
                   />
-                  {mailDropdownOpen && filteredMails.length > 0 && (
+                  {mailDropdownOpen && (
                     <div className="pm-profile-dropdown">
+                      <button
+                        type="button"
+                        className="pm-profile-option pm-profile-option-new"
+                        onClick={() => {
+                          void openCreate('mail');
+                          setPasswordDropdownOpen(false);
+                          setPinDropdownOpen(false);
+                          setMailDropdownOpen(false);
+                        }}
+                      >
+                        + New
+                      </button>
+                      <div className="pm-profile-dropdown-divider" />
+                      {filteredMails.length === 0 && (
+                        <div className="pm-profile-dropdown-empty">
+                          <span>No matches</span>
+                        </div>
+                      )}
                       {filteredMails.slice(0, 8).map((m) => (
                         <button
                           key={m.id}
@@ -617,11 +697,6 @@ export default function ProfileModal({
                           {m.email}
                         </button>
                       ))}
-                    </div>
-                  )}
-                  {mailDropdownOpen && mailSearch.trim() && filteredMails.length === 0 && (
-                    <div className="pm-profile-dropdown pm-profile-dropdown-empty">
-                      <span>No matches</span>
                     </div>
                   )}
                 </div>
@@ -648,6 +723,16 @@ export default function ProfileModal({
           </div>
         </form>
       </div>
+      {creating && createPortal(
+        <div onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
+          {creating === 'mail' ? (
+            <CreateMailModal profiles={allProfiles} editingEntry={null} onClose={() => setCreating(null)} onSaved={handleCreated} />
+          ) : (
+            <CreatePasswordModal profiles={allProfiles} editingEntry={null} onClose={() => setCreating(null)} onSaved={handleCreated} />
+          )}
+        </div>,
+        document.body
+      )}
     </div>
   );
 }
