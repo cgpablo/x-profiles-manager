@@ -52,7 +52,7 @@ const toUser = (session: { user: { id: string; email?: string; user_metadata?: R
     id: session.user.id,
     email: session.user.email ?? '',
     name: (meta.full_name as string) ?? (meta.name as string) ?? null,
-    avatarUrl: (meta.avatar_url as string) ?? null,
+    avatarUrl: (meta.avatar_url as string) ?? (meta.picture as string) ?? null,
   };
 };
 

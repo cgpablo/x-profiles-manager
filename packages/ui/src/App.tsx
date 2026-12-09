@@ -2,6 +2,7 @@
  * Main App Component
  */
 
+import AccountMenu from './components/AccountMenu';
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { getPlatformAPI } from './platform';
 import { Star, SearchNormal, X, Undo, Floppy, Check, Eye, ChevronDown } from 'reicon-react';
@@ -482,6 +483,7 @@ function App() {
                <ChevronDown size={16} weight="Outline" />
              </button>
            )}
+           {narrow && <AccountMenu />}
          </div>
          <div className="nav-center">
               {activeProfilesCount > 0 && (
@@ -630,6 +632,7 @@ function App() {
                  <Floppy size={16} />
               </button>
             )}
+            {!narrow && <AccountMenu />}
          </div>
       </nav>
 
