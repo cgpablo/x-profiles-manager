@@ -103,17 +103,24 @@
 }
 
 .browser-close {
-  background: none;
-  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 0.4rem;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
   color: var(--text-secondary);
-  font-size: 1.25rem;
+  line-height: 1;
   cursor: pointer;
-  transition: color 0.2s;
-  padding: 0.25rem;
-  flex-shrink: 0;
+  transition: all 0.15s;
+  font-size: 1.1rem;
 }
 
 .browser-close:hover {
+  background: var(--bg-tertiary);
   color: var(--text-primary);
 }
 
