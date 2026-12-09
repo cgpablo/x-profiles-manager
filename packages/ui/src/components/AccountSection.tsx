@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 
 export default function AccountSection() {
-  const { user, signOut } = useAuth();
+  const { user, role, signOut } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,6 +30,10 @@ export default function AccountSection() {
         <div className="info-item">
           <strong>Signed in as</strong>
           <span>{user.name ? `${user.name} (${user.email})` : user.email}</span>
+        </div>
+        <div className="info-item">
+          <strong>Role</strong>
+          <span>{role === 'admin' ? 'Administrator' : role === 'user' ? 'User' : '…'}</span>
         </div>
         <div className="account-actions">
           <button className="btn-secondary" onClick={handleSignOut} disabled={busy}>

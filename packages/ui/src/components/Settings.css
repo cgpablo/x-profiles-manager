@@ -226,6 +226,10 @@
   border-bottom: none;
 }
 
+.account-section .info-item + .info-item {
+  padding-top: 0.25rem;
+}
+
 .account-section .info-item span {
   text-align: right;
   word-break: break-all;
