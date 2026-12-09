@@ -336,8 +336,7 @@ body,
    gap: 1rem;
    align-items: center;
    margin-left: auto;
-   padding-right: 2rem;
-   min-width: 220px;
+   padding-right: 1rem;
    justify-content: flex-end;
  }
 

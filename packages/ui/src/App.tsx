@@ -555,6 +555,15 @@ function App() {
                 </button>
               )}
             </div>
+            {activeProfilesCount > 0 && (
+              <button
+                className="btn-close-all"
+                onClick={handleCloseAll}
+                title={`Close all ${activeProfilesCount} active profile(s)`}
+              >
+                <><X size={14} /> Close actives</>
+              </button>
+            )}
             <div className="symbol-copy-group">
               <div className="symbol-counter">
                 <button
@@ -601,15 +610,6 @@ function App() {
                  title={`View ${activeProfilesCount} active profile(s) in the browser`}
                >
                   <><Eye size={14} /> View actives</>
-               </button>
-             )}
-            {activeProfilesCount > 0 && (
-               <button
-                 className="btn-close-all"
-                 onClick={handleCloseAll}
-                 title={`Close all ${activeProfilesCount} active profile(s)`}
-               >
-                  <><X size={14} /> Close actives</>
                </button>
              )}
             {hasPendingOrder && (
