@@ -120,7 +120,7 @@ const toUser = (session: { user: { id: string; email?: string; user_metadata?: R
 const OWNER_KEY = 'rpbuddy.dataOwner';
 const OWNER_EMAIL_KEY = 'rpbuddy.dataOwnerEmail';
 
-/** Vacía los datos locales de la cuenta anterior, incluidas contraseñas y correos (aún no se sincronizan). */
+/** Vacía los datos locales de la cuenta anterior, incluidos contraseñas, correos y borradores. */
 async function clearLocalData(): Promise<void> {
   const api = getPlatformAPI();
   await api.system.clearAllData();
@@ -129,6 +129,9 @@ async function clearLocalData(): Promise<void> {
   }
   for (const mail of await api.mails.getAll().catch(() => [])) {
     await api.mails.delete(mail.id).catch(() => {});
+  }
+  for (const draft of await api.drafts.getAll().catch(() => [])) {
+    await api.drafts.delete(draft.id).catch(() => {});
   }
 }
 

@@ -81,6 +81,7 @@ const REALTIME_TABLES = [
   'user_settings',
   'user_sidebar_items',
   'device_settings',
+  'post_drafts',
   'passwords',
   'mails',
   'profile_passwords',

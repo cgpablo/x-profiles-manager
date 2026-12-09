@@ -5,6 +5,7 @@ const NAMES: Array<[keyof SyncActivity['pushed'], string, string]> = [
   ['mails', 'email', 'emails'],
   ['profiles', 'profile', 'profiles'],
   ['folders', 'folder', 'folders'],
+  ['drafts', 'draft', 'drafts'],
   ['images', 'image', 'images'],
 ];
 

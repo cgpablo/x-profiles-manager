@@ -9,4 +9,5 @@ export { ProfileService } from './profileService';
 export { FolderService } from './folderService';
 export { PasswordService } from './passwordService';
 export { MailService } from './mailService';
+export { DraftService, titleFromBody } from './draftService';
 export { BackupService } from './backupService';

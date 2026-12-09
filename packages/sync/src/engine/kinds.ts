@@ -10,6 +10,7 @@ import type {
   AppSettings,
   BrowserProfile,
   FCCharacterInfo,
+  PostDraft,
   ProfileFolder,
   SyncRemoteChanges,
   SyncSnapshot,
@@ -18,7 +19,7 @@ import type {
 import { hash, stableStringify } from './hash';
 import { keyedHash, openSecret, sealSecret } from '../crypto';
 
-export type KindKey = 'folders' | 'passwords' | 'mails' | 'profiles' | 'userSettings' | 'deviceSettings';
+export type KindKey = 'folders' | 'passwords' | 'mails' | 'profiles' | 'drafts' | 'userSettings' | 'deviceSettings';
 export type Row = Record<string, any>;
 
 export interface Item {
@@ -26,6 +27,8 @@ export interface Item {
   row: Row;
   extra: Row;
   children: Row[];
+  /** Datos que acompañan al elemento pero no se suben ni cuentan para detectar cambios */
+  meta?: Row;
   h: string;
   c: string;
 }
@@ -425,6 +428,70 @@ const deviceSettings: Kind = {
   },
 };
 
+// ───────────────────────── Borradores del Post Helper ─────────────────────────
+
+const draftsKind: Kind = {
+  key: 'drafts',
+  table: 'post_drafts',
+  pk: 'id',
+  softDelete: true,
+  singleton: false,
+  fromSnapshot: (snapshot) => {
+    const profileIds = new Set(snapshot.profiles.map((p) => p.id));
+    return snapshot.drafts.map((d) =>
+      item(
+        d.id,
+        {
+          id: d.id,
+          title: d.title,
+          body: d.body,
+          separator: d.separator ?? null,
+          marker: d.marker ?? null,
+          post_limit: d.postLimit ?? null,
+          // Un perfil que ya no existe no se puede referenciar en la nube
+          profile_id: d.profileId && profileIds.has(d.profileId) ? d.profileId : null,
+        },
+        { created_at: iso(d.createdAt) }
+      )
+    );
+  },
+  fromRemote: (r) => ({
+    ...item(
+      r.id,
+      {
+        id: r.id,
+        title: r.title ?? '',
+        body: r.body ?? '',
+        separator: r.separator ?? null,
+        marker: r.marker ?? null,
+        post_limit: r.post_limit ?? null,
+        profile_id: r.profile_id ?? null,
+      },
+      { created_at: r.created_at }
+    ),
+    meta: { updated_at: r.client_updated_at },
+  }),
+  addToChanges(changes, upserts, removeIds) {
+    const target = (changes.drafts ??= { upsert: [], removeIds: [] });
+    target.upsert.push(
+      ...upserts.map(
+        (i): PostDraft => ({
+          id: i.id,
+          title: i.row.title,
+          body: i.row.body,
+          separator: i.row.separator ?? undefined,
+          marker: i.row.marker ?? undefined,
+          postLimit: i.row.post_limit ?? undefined,
+          profileId: i.row.profile_id ?? undefined,
+          createdAt: ms(i.extra.created_at),
+          updatedAt: ms(i.meta?.updated_at),
+        })
+      )
+    );
+    target.removeIds.push(...removeIds);
+  },
+};
+
 // ───────────────────────── Contraseñas y correos (cifrados) ─────────────────────────
 
 interface LinkSpec {
@@ -568,6 +635,7 @@ export function buildKinds(dek: Uint8Array | null): Kind[] {
     folders,
     ...(dek ? [secretKind(dek, 'pw'), secretKind(dek, 'mail')] : []),
     profilesKind(!!dek),
+    draftsKind,
     userSettings,
     deviceSettings,
   ];

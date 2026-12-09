@@ -146,6 +146,12 @@ export function setupIpcHandlers(): void {
     .then((settings) => applyNativeTheme(settings.theme))
     .catch(() => {});
 
+  // ====== DRAFT HANDLERS ======
+
+  handle('drafts:getAll', () => backend.drafts.getAll());
+  handle('drafts:save', (input) => backend.drafts.save(input));
+  handleBool('drafts:delete', (id) => backend.drafts.delete(id));
+
   // ====== SECURE STORE HANDLERS ======
 
   handle('secure:get', (key: string) => secureStore.get(key));

@@ -2,7 +2,7 @@ import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import type { DocumentName, DocumentStore } from '@xpm/core';
 
 const DIR = 'xpm';
-const NAMES: DocumentName[] = ['profiles', 'folders', 'settings', 'passwords', 'mails'];
+const NAMES: DocumentName[] = ['profiles', 'folders', 'settings', 'passwords', 'mails', 'drafts'];
 const fileOf = (name: DocumentName) => `${DIR}/${name}.json`;
 
 /**

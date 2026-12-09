@@ -2,12 +2,13 @@
  * PostHelperView - Divide un texto en posts que caben en X y los publica con el perfil elegido
  */
 
-import React, { useState, useMemo, useRef } from 'react';
-import { Copy, CopySuccess, Send, UserCircle, Pen2, ChatRoundDots, ChevronDown, Reply, QuoteUp, Eye, ImagePlus, X } from 'reicon-react';
-import type { BrowserProfile, ProfileFolder } from '@xpm/core';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { Copy, CopySuccess, Send, UserCircle, Pen2, ChatRoundDots, ChevronDown, Reply, QuoteUp, Eye, ImagePlus, X, Floppy, Trash } from 'reicon-react';
+import type { BrowserProfile, PostDraft, ProfileFolder } from '@xpm/core';
 import { usePlatformAPI, useCapabilities } from '../hooks/usePlatformAPI';
 import { COUNTER_TOKEN, DEFAULT_MARKER, MARKER_PAIRS, autoPairMarker, DEFAULT_POST_LIMIT, DEFAULT_SEPARATOR, postLength, splitIntoPosts } from '../postSplitter';
 import { clearStyles, styleTyped, toggleStyle, type StyleFlag } from '../textStyles';
+import { DATA_SYNCED_EVENT } from '../auth/AuthContext';
 import Sidebar from './Sidebar';
 import ProfileCombobox from './ProfileCombobox';
 import PostPreviewModal from './PostPreviewModal';
@@ -138,6 +139,12 @@ export default function PostHelperView({
   const [limit, setLimit] = useState(DEFAULT_POST_LIMIT);
   const [marker, setMarker] = useState(DEFAULT_MARKER);
   const [profileId, setProfileId] = useState<string | null>(null);
+  // Borradores: se guardan en el dispositivo y, con sesión iniciada, se sincronizan con la cuenta
+  const [drafts, setDrafts] = useState<PostDraft[]>([]);
+  const [currentDraftId, setCurrentDraftId] = useState<string | null>(null);
+  const [draftsOpen, setDraftsOpen] = useState(false);
+  const [draftNote, setDraftNote] = useState<string | null>(null);
+  const [draftBusy, setDraftBusy] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [doneIndexes, setDoneIndexes] = useState<Set<number>>(new Set());
   const [postError, setPostErrorState] = useState<{ summary: string; details?: string } | null>(null);
@@ -170,6 +177,91 @@ export default function PostHelperView({
 
   const targetTweetId = parseTweetId(targetLink);
   const selectedProfile = profiles.find((p) => p.id === profileId) || null;
+
+  const loadDrafts = async () => {
+    try {
+      setDrafts(await platformAPI.drafts.getAll());
+    } catch (error) {
+      console.error('Error loading drafts:', error);
+    }
+  };
+
+  useEffect(() => {
+    void loadDrafts();
+    // Llegan borradores de otro dispositivo
+    window.addEventListener(DATA_SYNCED_EVENT, loadDrafts);
+    return () => window.removeEventListener(DATA_SYNCED_EVENT, loadDrafts);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const currentDraft = drafts.find((d) => d.id === currentDraftId) ?? null;
+  // Con borrador abierto: ¿el texto difiere de lo guardado? Sin él: ¿hay algo escrito que no está guardado?
+  const hasUnsavedText = currentDraft ? currentDraft.body !== text : text.trim().length > 0;
+
+  const flashDraftNote = (message: string) => {
+    setDraftNote(message);
+    setTimeout(() => setDraftNote((current) => (current === message ? null : current)), 2500);
+  };
+
+  const handleSaveDraft = async () => {
+    if (!text.trim()) {
+      flashDraftNote('Write something first');
+      return;
+    }
+    setDraftBusy(true);
+    try {
+      const saved = await platformAPI.drafts.save({
+        id: currentDraftId ?? undefined,
+        body: text,
+        separator,
+        marker,
+        postLimit: Number.isFinite(limit) ? limit : undefined,
+        profileId: profileId ?? undefined,
+      });
+      setCurrentDraftId(saved.id);
+      await loadDrafts();
+      flashDraftNote('Draft saved');
+    } catch (error) {
+      flashDraftNote(`Could not save: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setDraftBusy(false);
+    }
+  };
+
+  const confirmDiscard = () => !hasUnsavedText || window.confirm('Discard the text you have not saved?');
+
+  const handleOpenDraft = (draft: PostDraft) => {
+    if (draft.id !== currentDraftId && !confirmDiscard()) return;
+    setText(draft.body);
+    setSeparator(draft.separator ?? DEFAULT_SEPARATOR);
+    setMarker(draft.marker ?? DEFAULT_MARKER);
+    setLimit(draft.postLimit ?? DEFAULT_POST_LIMIT);
+    // El perfil puede haberse borrado desde que se guardó
+    setProfileId(draft.profileId && profiles.some((p) => p.id === draft.profileId) ? draft.profileId : null);
+    setMode('new');
+    setCurrentDraftId(draft.id);
+    resetProgress();
+    setDraftsOpen(false);
+  };
+
+  const handleNewDraft = () => {
+    if (!confirmDiscard()) return;
+    setText('');
+    setCurrentDraftId(null);
+    resetProgress();
+    setDraftsOpen(false);
+  };
+
+  const handleDeleteDraft = async (draft: PostDraft) => {
+    if (!window.confirm(`Delete the draft "${draft.title}"?`)) return;
+    try {
+      await platformAPI.drafts.delete(draft.id);
+      if (draft.id === currentDraftId) setCurrentDraftId(null);
+      await loadDrafts();
+    } catch (error) {
+      flashDraftNote(`Could not delete: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
 
   const resetProgress = () => {
     setDoneIndexes(new Set());
@@ -614,7 +706,68 @@ export default function PostHelperView({
                   <p>Drag the corner to narrow it and the posts move beside it</p>
                 </div>
               </div>
+              <div className="ph-draft-actions">
+                <button
+                  type="button"
+                  className="ph-draft-btn ph-draft-btn-primary"
+                  onClick={handleSaveDraft}
+                  disabled={draftBusy}
+                  title={currentDraft ? 'Update this draft' : 'Save the text as a draft'}
+                >
+                  <Floppy size={14} /> {currentDraft ? 'Update draft' : 'Save draft'}
+                </button>
+                <button
+                  type="button"
+                  className={`ph-draft-btn${draftsOpen ? ' ph-draft-btn-on' : ''}`}
+                  onClick={() => setDraftsOpen((open) => !open)}
+                  aria-expanded={draftsOpen}
+                >
+                  Drafts{drafts.length > 0 ? ` (${drafts.length})` : ''}
+                </button>
+              </div>
             </div>
+            {(currentDraft || draftNote) && (
+              <div className="ph-draft-status" role="status">
+                {currentDraft && (
+                  <span>
+                    Draft: <strong>{currentDraft.title}</strong>
+                    {hasUnsavedText ? ' · unsaved changes' : ' · saved'}
+                  </span>
+                )}
+                {draftNote && <span className="ph-draft-note">{draftNote}</span>}
+              </div>
+            )}
+            {draftsOpen && (
+              <div className="ph-drafts" role="region" aria-label="Drafts">
+                <div className="ph-drafts-head">
+                  <span>{drafts.length === 0 ? 'No drafts yet' : `${drafts.length} draft${drafts.length === 1 ? '' : 's'}`}</span>
+                  <button type="button" className="ph-draft-btn" onClick={handleNewDraft}>New text</button>
+                </div>
+                {drafts.map((draft) => {
+                  const owner = draft.profileId ? profiles.find((p) => p.id === draft.profileId) : null;
+                  return (
+                    <div key={draft.id} className={`ph-draft${draft.id === currentDraftId ? ' ph-draft-current' : ''}`}>
+                      <button type="button" className="ph-draft-open" onClick={() => handleOpenDraft(draft)}>
+                        <span className="ph-draft-title">{draft.title}</span>
+                        <span className="ph-draft-meta">
+                          {new Date(draft.updatedAt).toLocaleString()}
+                          {owner ? ` · ${owner.name}` : ''}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="ph-draft-delete"
+                        onClick={() => handleDeleteDraft(draft)}
+                        title="Delete draft"
+                        aria-label={`Delete draft ${draft.title}`}
+                      >
+                        <Trash size={14} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             <div
               className={`ph-editor${dragActive ? ' ph-editor-drop' : ''}`}
               onDragOver={(e) => {

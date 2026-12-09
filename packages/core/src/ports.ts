@@ -9,13 +9,13 @@ import { AppSettings, BrowserProfile, ProcessInfo } from './types';
 import { PostImage } from './types/platform';
 
 /**
- * Persistencia de documentos JSON pequeños (perfiles, carpetas, ajustes, contraseñas, correos).
+ * Persistencia de documentos JSON pequeños (perfiles, carpetas, ajustes, contraseñas, correos, borradores).
  *
  * Es SÍNCRONA a propósito: el lanzador de desktop consulta ajustes y perfiles desde
  * funciones síncronas. En Android se implementa con una caché en memoria cargada al
  * arrancar y escritura diferida.
  */
-export type DocumentName = 'profiles' | 'folders' | 'settings' | 'passwords' | 'mails';
+export type DocumentName = 'profiles' | 'folders' | 'settings' | 'passwords' | 'mails' | 'drafts';
 
 export interface DocumentStore {
   /** `undefined` si el documento no existe. Lanza si existe pero no es JSON válido. */

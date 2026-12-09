@@ -19,6 +19,26 @@ export interface MailEntry {
   updatedAt?: number;
 }
 
+/** Borrador del Post Helper: el texto y cómo se dividía en posts. No incluye imágenes adjuntas. */
+export interface PostDraft {
+  id: string;
+  title: string;
+  body: string;
+  separator?: string;
+  marker?: string;
+  postLimit?: number;
+  /** Perfil con el que se iba a publicar */
+  profileId?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Lo que se guarda desde la UI. Sin `id` se crea un borrador nuevo; con `id` se actualiza ese. */
+export type PostDraftInput = Omit<PostDraft, 'id' | 'createdAt' | 'updatedAt' | 'title'> & {
+  id?: string;
+  title?: string;
+};
+
 export interface FCLink {
   text: string;
   url: string;

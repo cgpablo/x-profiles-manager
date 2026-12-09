@@ -14,6 +14,8 @@ import {
   BackupExportOptions,
   BackupInspection,
   BackupRestoreResult,
+  PostDraft,
+  PostDraftInput,
 } from './index';
 import type { SyncRemoteChanges, SyncSnapshot, SyncSnapshotOptions } from './sync';
 
@@ -149,6 +151,13 @@ export interface PlatformAPI {
   shell: {
     openExternal: (url: string) => Promise<boolean>;
     openPath: (filePath: string) => Promise<boolean>;
+  };
+
+  /** Borradores del Post Helper (solo texto; se sincronizan con la cuenta) */
+  drafts: {
+    getAll: () => Promise<PostDraft[]>;
+    save: (input: PostDraftInput) => Promise<PostDraft>;
+    delete: (id: string) => Promise<boolean>;
   };
 
   /** Acceso de bajo nivel a los datos locales para el motor de sincronización con la nube. */

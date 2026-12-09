@@ -31,6 +31,7 @@ export const emptyState = (): SyncState => ({
   passwords: emptyKind(),
   mails: emptyKind(),
   profiles: emptyKind(),
+  drafts: emptyKind(),
   userSettings: emptyKind(),
   deviceSettings: emptyKind(),
 });

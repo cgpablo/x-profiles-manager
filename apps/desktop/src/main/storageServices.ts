@@ -22,6 +22,7 @@ export const coreDeps: CoreDeps = {
     profiles: path.join(appDataDir, 'profiles.json'),
     folders: path.join(appDataDir, 'folders.json'),
     settings: path.join(appDataDir, 'settings.json'),
+    drafts: path.join(appDataDir, 'drafts.json'),
     // These two live in userData directly (not in the app subfolder): keep the existing locations
     passwords: path.join(userDataDir, 'passwords.json'),
     mails: path.join(userDataDir, 'mails.json'),

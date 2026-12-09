@@ -133,6 +133,11 @@ const platformAPI: PlatformAPI = {
          readImage: (imagePath) => unwrapResponse(ipcRenderer.invoke('sync:readImage', imagePath)),
          saveImage: (fileName, data) => unwrapResponse(ipcRenderer.invoke('sync:saveImage', fileName, data)),
        },
+       drafts: {
+         getAll: () => unwrapResponse(ipcRenderer.invoke('drafts:getAll')),
+         save: (input) => unwrapResponse(ipcRenderer.invoke('drafts:save', input)),
+         delete: (id) => unwrapResponse(ipcRenderer.invoke('drafts:delete', id)),
+       },
        secureStore: {
          get: (key: string) => unwrapResponse(ipcRenderer.invoke('secure:get', key)),
          set: (key: string, value: string) => unwrapResponse(ipcRenderer.invoke('secure:set', key, value)),

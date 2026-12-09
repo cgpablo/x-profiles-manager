@@ -17,6 +17,8 @@ import {
   BackupInspection,
   BackupRestoreResult,
   BrowserProfile,
+  PostDraft,
+  PostDraftInput,
   ProcessInfo,
   ProfileFolder,
 } from './types';
@@ -28,6 +30,7 @@ import { FolderService } from './folderService';
 import { PasswordService } from './passwordService';
 import { PasswordSummary, PostImage } from './types/platform';
 import { MailService } from './mailService';
+import { DraftService } from './draftService';
 import { SyncRemoteChanges, SyncSnapshot, SyncSnapshotOptions } from './types/sync';
 import { BackupService } from './backupService';
 
@@ -37,6 +40,7 @@ export interface DataServices {
   folders: FolderService;
   passwords: PasswordService;
   mails: MailService;
+  drafts: DraftService;
   backup: BackupService;
 }
 
@@ -47,8 +51,9 @@ export function createDataServices(deps: CoreDeps): DataServices {
   const folders = new FolderService(deps, profiles);
   const passwords = new PasswordService(deps);
   const mails = new MailService(deps);
+  const drafts = new DraftService(deps);
   const backup = new BackupService(deps, profiles, folders, passwords, mails);
-  return { settings, profiles, folders, passwords, mails, backup };
+  return { settings, profiles, folders, passwords, mails, drafts, backup };
 }
 
 export interface Backend {
@@ -96,6 +101,11 @@ export interface Backend {
   };
   system: {
     clearAllData(): Promise<boolean>;
+  };
+  drafts: {
+    getAll(): Promise<PostDraft[]>;
+    save(input: PostDraftInput): Promise<PostDraft>;
+    delete(id: string): Promise<boolean>;
   };
   sync: {
     getSnapshot(options?: SyncSnapshotOptions): Promise<SyncSnapshot>;
@@ -353,6 +363,18 @@ export function createBackend(data: DataServices, launcher: BrowserLauncher, dep
       },
     },
 
+    drafts: {
+      async getAll() {
+        return data.drafts.getAll();
+      },
+      async save(input) {
+        return data.drafts.save(input);
+      },
+      async delete(id) {
+        return data.drafts.delete(id);
+      },
+    },
+
     sync: {
       async readImage(path) {
         return deps.assets.readFile(path);
@@ -367,6 +389,7 @@ export function createBackend(data: DataServices, launcher: BrowserLauncher, dep
           folders: data.folders.getAll(),
           profiles: data.profiles.getAll(),
           settings: data.settings.get(),
+          drafts: data.drafts.getAll(),
           ...(options?.includeSecrets
             ? { secrets: { passwords: data.passwords.exportForSync(), mails: data.mails.exportForSync() } }
             : {}),
@@ -396,6 +419,8 @@ export function createBackend(data: DataServices, launcher: BrowserLauncher, dep
           result.removed.forEach((id) => launcher.profileDeleted?.(id));
           result.saved.forEach((p) => launcher.profileSaved?.(p));
         }
+
+        if (changes.drafts) data.drafts.applyRemote(changes.drafts.upsert, changes.drafts.removeIds);
 
         // Contraseñas y correos (ya descifrados por el motor de sincronización)
         if (changes.passwords) data.passwords.applyRemote(changes.passwords.upsert, changes.passwords.removeIds);

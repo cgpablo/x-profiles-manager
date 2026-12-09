@@ -161,6 +161,12 @@ export function createMobilePlatformApi(backend: Backend, files: MobileFiles): P
       deleteAll: () => call(() => backend.icons.deleteAll()),
     },
 
+    drafts: {
+      getAll: () => call(() => backend.drafts.getAll()),
+      save: (input) => call(() => backend.drafts.save(input)),
+      delete: (id) => bool(() => backend.drafts.delete(id)),
+    },
+
     sync: {
       getSnapshot: (options) => call(() => backend.sync.getSnapshot(options)),
       applyRemote: (changes) => call(() => backend.sync.applyRemote(changes)),
