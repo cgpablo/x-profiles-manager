@@ -5,6 +5,7 @@
 }
 
 .account-avatar-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -171,4 +172,8 @@
   color: var(--warning-text, #f59e0b);
   font-size: 0.78rem;
   line-height: 1.35;
+}
+
+.account-popover-note-info {
+  color: var(--info-text, #60a5fa);
 }

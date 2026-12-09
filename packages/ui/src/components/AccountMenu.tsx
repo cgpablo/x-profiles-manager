@@ -8,6 +8,7 @@ import { useAuth } from '../auth/AuthContext';
 import { describeStep, timeAgo } from '../syncLabels';
 import type { AccountUser } from '../auth/AuthContext';
 import './AccountMenu.css';
+import './Sharing.css';
 
 function describeSync(status: SyncStatus | null): string {
   if (!status) return '';
@@ -82,6 +83,7 @@ export default function AccountMenu() {
         aria-expanded={open}
       >
         <Avatar user={user} />
+        {!!syncStatus?.pendingShares && <span className="account-avatar-badge" aria-hidden="true" />}
       </button>
       {open && (
         <div className="account-popover" role="menu">
@@ -103,6 +105,12 @@ export default function AccountMenu() {
               Sync now
             </button>
           </div>
+          {!!syncStatus?.pendingShares && (
+            <p className="account-popover-note account-popover-note-info">
+              {syncStatus.pendingShares === 1 ? '1 profile is' : `${syncStatus.pendingShares} profiles are`} waiting for you to
+              accept. Open Settings → Sharing.
+            </p>
+          )}
           {!!syncStatus?.skippedImages && (
             <p className="account-popover-note">
               {syncStatus.skippedImages === 1 ? '1 profile image is' : `${syncStatus.skippedImages} profile images are`} not

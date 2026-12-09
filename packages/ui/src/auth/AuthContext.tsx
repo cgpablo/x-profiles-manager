@@ -65,12 +65,17 @@ interface AuthContextValue {
    * hay que decidir qué hacer con ellos antes de dejarla pasar y sincronizar.
    */
   encryption: EncryptionApi;
+  /** Clave de datos de la cuenta si este dispositivo la tiene (para compartir contraseñas). `null` si está bloqueado. */
+  getDek: () => Uint8Array | null;
   ownership: 'pending' | 'ok' | 'conflict';
   previousOwnerEmail: string | null;
   resolveOwnership: (choice: 'clear' | 'keep') => Promise<void>;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
 }
+
+/** Cambian los repartos de perfiles (alguien comparte, acepta, revoca...): las listas deben recargarse. */
+export const SHARES_CHANGED_EVENT = 'rpbuddy:shares-changed';
 
 /** La sincronización ha cambiado datos locales: las pantallas que los muestran deben recargarse. */
 export const DATA_SYNCED_EVENT = 'rpbuddy:data-synced';
@@ -90,6 +95,7 @@ const AuthContext = createContext<AuthContextValue>({
     lock: async () => {},
     changePassphrase: async () => {},
   },
+  getDek: () => null,
   ownership: 'ok',
   previousOwnerEmail: null,
   resolveOwnership: async () => {},
@@ -322,6 +328,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         dek: dekRef.current,
         resizeImage,
         onLocalDataChanged: () => window.dispatchEvent(new Event(DATA_SYNCED_EVENT)),
+        onSharesChanged: () => window.dispatchEvent(new Event(SHARES_CHANGED_EVENT)),
       });
       engineRef.current = engine;
       unsubscribe = engine.subscribe(setSyncStatus);
@@ -340,6 +347,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     engineRef.current?.setDek(dek);
   }, [dek]);
+
+  const getDek = useCallback(() => dekRef.current, []);
 
   const syncNow = useCallback(async () => {
     await engineRef.current?.syncNow();
@@ -361,13 +370,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       syncStatus,
       syncNow,
       encryption,
+      getDek,
       ownership,
       previousOwnerEmail,
       resolveOwnership,
       signIn,
       signOut,
     }),
-    [configured, loading, user, syncStatus, syncNow, encryption, ownership, previousOwnerEmail, resolveOwnership, signIn, signOut]
+    [configured, loading, user, syncStatus, syncNow, encryption, getDek, ownership, previousOwnerEmail, resolveOwnership, signIn, signOut]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

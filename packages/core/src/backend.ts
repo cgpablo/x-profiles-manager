@@ -193,6 +193,9 @@ export function createBackend(data: DataServices, launcher: BrowserLauncher, dep
       },
 
       async delete(profileId) {
+        if (data.profiles.get(profileId)?.sharedFrom) {
+          throw new UserFacingError('A shared profile cannot be deleted. Remove it from Settings → Sharing instead.');
+        }
         // Close the profile if it's running
         launcher.close(profileId);
         const success = data.profiles.delete(profileId);

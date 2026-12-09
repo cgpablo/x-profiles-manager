@@ -8,7 +8,10 @@ import type { BrowserProfile, ProfileLabel } from '@xpm/core';
 import { usePlatformAPI, useCapabilities } from '../hooks/usePlatformAPI';
 import Tooltip from './Tooltip';
 import CharacterInfoModal from './CharacterInfoModal';
-import { Star, Lock, LockOpen, Check, Key, Envelope, Globe, Eye, X, Pen, Trash, Gear, Pin, FolderConnect, Bookmarks, Login, ChatRound } from 'reicon-react';
+import ShareProfileModal from './ShareProfileModal';
+import { useAuth } from '../auth/AuthContext';
+import { expiryLabel } from '../sharing/format';
+import { Star, Lock, LockOpen, Check, Key, Envelope, Globe, Eye, X, Pen, Trash, Gear, Pin, FolderConnect, Bookmarks, Login, ChatRound, Share } from 'reicon-react';
 import './ProfileTab.css';
 import './ProfileLabel.css';
 import { LABEL_FACE, PROFILE_LABELS, labelOf } from '../profileLabels';
@@ -119,7 +122,11 @@ export default function ProfileTab({
   const [pinFillFailed, setPinFillFailed] = useState(false);
   const [showCharInfoModal, setShowCharInfoModal] = useState(false);
   // locked: true when profile.locked is undefined (default) or true; false only when explicitly set to false
-  const isLocked = profile.locked !== false;
+  // Un perfil compartido por otra persona es siempre de solo lectura
+  const isShared = !!profile.sharedFrom;
+  const isLocked = isShared || profile.locked !== false;
+  const { user: accountUser } = useAuth();
+  const [showShare, setShowShare] = useState(false);
   const [imageUrl, setImageUrl] = useState<string>('');
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -334,6 +341,17 @@ export default function ProfileTab({
                   >
                     {profile.starred ? <Star size={14} weight="Filled" /> : <Star size={14} weight="Outline" />}
                   </button>
+                  {!isShared && accountUser && (
+                    <button
+                      className="btn-lock btn-share"
+                      onClick={(e) => { e.stopPropagation(); setShowShare(true); }}
+                      title="Share this profile (read-only, with expiry)"
+                      aria-label="Share profile"
+                    >
+                      <Share size={14} />
+                    </button>
+                  )}
+                  {!isShared && (
                   <button
                     className={`btn-lock${isLocked ? ' locked' : ''}`}
                     onClick={(e) => { e.stopPropagation(); onToggleLock?.(); }}
@@ -342,7 +360,13 @@ export default function ProfileTab({
                   >
                     {isLocked ? <Lock size={14} weight="Filled" /> : <LockOpen size={14} />}
                   </button>
+                  )}
                 </div>
+                {profile.sharedFrom && (
+                  <p className="profile-shared-badge" title="Shared with you: you can use it but not edit it">
+                    Shared by {profile.sharedFrom.ownerLabel} · {expiryLabel(profile.sharedFrom.expiresAt)}
+                  </p>
+                )}
                 <div className="profile-account-row">
                   {profile.xAccount ? (
                     <p
@@ -684,6 +708,8 @@ export default function ProfileTab({
           onClose={() => setShowCharInfoModal(false)}
         />
       )}
+
+      {showShare && <ShareProfileModal profile={profile} onClose={() => setShowShare(false)} />}
     </div>
   );
 }

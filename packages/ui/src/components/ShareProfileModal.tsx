@@ -1,0 +1,254 @@
+/**
+ * ShareProfileModal - Comparte un perfil con otra persona (solo lectura, con caducidad) y gestiona sus repartos
+ */
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  SHARE_DURATIONS,
+  listOutgoing,
+  lookupRecipient,
+  revokeShare,
+  setShareDuration,
+  shareProfile,
+} from '@xpm/sync';
+import type { OutgoingShare, Recipient, ShareDuration } from '@xpm/sync';
+import type { BrowserProfile } from '@xpm/core';
+import { SHARES_CHANGED_EVENT, useAuth } from '../auth/AuthContext';
+import { getPlatformAPI } from '../platform';
+import { durationOf, expiryLabel } from '../sharing/format';
+import './Sharing.css';
+
+interface Props {
+  profile: BrowserProfile;
+  onClose: () => void;
+}
+
+export default function ShareProfileModal({ profile, onClose }: Props) {
+  const { user, encryption, getDek, syncNow } = useAuth();
+  const [email, setEmail] = useState('');
+  const [recipient, setRecipient] = useState<Recipient | null>(null);
+  const [duration, setDuration] = useState<ShareDuration>('24h');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [shares, setShares] = useState<OutgoingShare[]>([]);
+  const [contents, setContents] = useState({ passwords: [] as string[], mails: [] as string[], pin: false });
+
+  const userId = user?.id;
+
+  const loadShares = useCallback(async () => {
+    if (!userId) return;
+    try {
+      setShares(await listOutgoing(userId, profile.id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [userId, profile.id]);
+
+  useEffect(() => {
+    void loadShares();
+    window.addEventListener(SHARES_CHANGED_EVENT, loadShares);
+    return () => window.removeEventListener(SHARES_CHANGED_EVENT, loadShares);
+  }, [loadShares]);
+
+  // Lo que viaja con el perfil: sus contraseñas, su PIN y sus correos vinculados
+  useEffect(() => {
+    const api = getPlatformAPI();
+    Promise.all([api.passwords.getAll().catch(() => []), api.mails.getAll().catch(() => [])]).then(([passwords, mails]) => {
+      const linked = passwords.filter((p) => p.profileIds.includes(profile.id)).map((p) => p.id);
+      const pin = !!profile.pinPasswordId && passwords.some((p) => p.id === profile.pinPasswordId);
+      setContents({
+        passwords: pin && profile.pinPasswordId ? [...new Set([...linked, profile.pinPasswordId])] : linked,
+        mails: mails.filter((m) => m.profileIds.includes(profile.id)).map((m) => m.id),
+        pin,
+      });
+    });
+  }, [profile.id, profile.pinPasswordId]);
+
+  const hasSecrets = contents.passwords.length > 0 || contents.mails.length > 0;
+  const needsUnlock = hasSecrets && encryption.state !== 'unlocked';
+  const lines = useMemo(() => {
+    const items = ['the profile (name, picture, X account, character info)'];
+    const logins = contents.passwords.length - (contents.pin ? 1 : 0);
+    if (logins > 0) items.push(`${logins} password${logins === 1 ? '' : 's'}`);
+    if (contents.pin) items.push('the recovery PIN');
+    if (contents.mails.length > 0) items.push(`${contents.mails.length} email${contents.mails.length === 1 ? '' : 's'}`);
+    return items.join(', ');
+  }, [contents]);
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await action();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLookup = () =>
+    run(async () => {
+      setRecipient(await lookupRecipient(email));
+    });
+
+  const handleShare = () =>
+    run(async () => {
+      if (!user || !recipient) return;
+      const dek = getDek() ?? (hasSecrets ? null : new Uint8Array(32));
+      if (!dek) throw new Error('Unlock encrypted sync in Settings to share passwords.');
+      // Lo que se comparte tiene que estar ya en la nube: se pone al día antes
+      await syncNow();
+      await shareProfile({
+        ownerId: user.id,
+        dek,
+        profileId: profile.id,
+        recipient,
+        duration,
+        passwordIds: contents.passwords,
+        mailIds: contents.mails,
+      });
+      setNotice(`Shared with ${recipient.displayName || email}. They will see it as soon as they accept it.`);
+      setRecipient(null);
+      setEmail('');
+      await loadShares();
+    });
+
+  if (!user) return null;
+
+  return (
+    <div className="modal-overlay" onClick={() => !busy && onClose()}>
+      <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
+        <div className="modal-header">
+          <h2>Share “{profile.name}”</h2>
+        </div>
+        <div className="modal-body">
+          <p>
+            The other person can open this profile and log in to it, but cannot edit it. Only you can change or stop
+            sharing. Make sure you trust them: anyone who can log in can also see the credentials.
+          </p>
+          <div className="share-contents">
+            <strong>Shared:</strong> {lines}. <strong>Not shared:</strong> your folder structure and drafts.
+          </div>
+
+          {needsUnlock && (
+            <p className="share-error" role="alert">
+              This profile has passwords or emails. Enable or unlock encrypted sync in Settings first, so they can be
+              shared securely.
+            </p>
+          )}
+
+          {!needsUnlock && (
+            <>
+              <div className="setting-item" style={{ marginBottom: '0.75rem' }}>
+                <label>Share with (their RP Buddy email)</label>
+                <div className="share-inline">
+                  <input
+                    className="input-field"
+                    type="email"
+                    placeholder="friend@gmail.com"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      setRecipient(null);
+                    }}
+                    onKeyDown={(e) => e.key === 'Enter' && email.trim() && !busy && handleLookup()}
+                    disabled={busy}
+                  />
+                  <button className="share-btn" onClick={handleLookup} disabled={busy || !email.trim()}>
+                    Find
+                  </button>
+                </div>
+              </div>
+
+              {recipient && (
+                <>
+                  <div className="share-contents">
+                    <strong>{recipient.displayName || email}</strong> found. Safety code:{' '}
+                    <span className="share-code">{recipient.safetyCode}</span>
+                    <br />
+                    Ask them to confirm this code (they can see it in their RP Buddy) to be sure it is really them.
+                  </div>
+                  <div className="setting-item" style={{ marginBottom: '0.75rem' }}>
+                    <label>For how long?</label>
+                    <select className="share-select" value={duration} onChange={(e) => setDuration(e.target.value as ShareDuration)}>
+                      {SHARE_DURATIONS.map((d) => (
+                        <option key={d.value} value={d.value}>{d.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <button className="btn-primary" onClick={handleShare} disabled={busy}>
+                    {busy ? 'Sharing…' : 'Share profile'}
+                  </button>
+                </>
+              )}
+            </>
+          )}
+
+          {notice && <p className="share-ok" role="status">{notice}</p>}
+          {error && <p className="share-error" role="alert">{error}</p>}
+
+          <h3 style={{ margin: '1.25rem 0 0.25rem', fontSize: '0.95rem' }}>Currently shared with</h3>
+          {shares.length === 0 ? (
+            <p className="share-empty">Nobody yet.</p>
+          ) : (
+            <div className="share-list">
+              {shares.map((share) => (
+                <div key={share.id} className="share-row">
+                  <div className="share-row-info">
+                    <span className="share-row-title">{share.recipientName || share.recipientEmail}</span>
+                    <span className="share-row-meta">
+                      {share.recipientEmail} · {share.status === 'pending' ? 'waiting for them to accept' : 'accepted'} ·{' '}
+                      {expiryLabel(share.expiresAt)}
+                    </span>
+                  </div>
+                  <div className="share-row-actions">
+                    <select
+                      className="share-select"
+                      value={durationOf(share.expiresAt)}
+                      disabled={busy}
+                      onChange={(e) =>
+                        run(async () => {
+                          await setShareDuration(share.id, e.target.value as ShareDuration);
+                          await loadShares();
+                        })
+                      }
+                      aria-label="Change how long it is shared"
+                    >
+                      {SHARE_DURATIONS.map((d) => (
+                        <option key={d.value} value={d.value}>{d.label}</option>
+                      ))}
+                    </select>
+                    <button
+                      className="share-btn share-btn-danger"
+                      disabled={busy}
+                      onClick={() =>
+                        run(async () => {
+                          if (!window.confirm(`Stop sharing with ${share.recipientName || share.recipientEmail}? They lose access immediately.`)) return;
+                          await revokeShare(share.id);
+                          await loadShares();
+                        })
+                      }
+                    >
+                      Stop sharing
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {shares.length > 0 && (
+            <p className="encryption-hint">
+              Stopping removes their access to the profile. If they already saw a password, change it on X to be sure.
+            </p>
+          )}
+        </div>
+        <div className="modal-footer">
+          <button className="btn-secondary" onClick={onClose} disabled={busy}>Close</button>
+        </div>
+      </div>
+    </div>
+  );
+}

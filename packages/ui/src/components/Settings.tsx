@@ -12,6 +12,7 @@ import Sidebar from './Sidebar';
 import InterfaceSizeSetting from './InterfaceSizeSetting';
 import AccountSection from './AccountSection';
 import EncryptionSection from './EncryptionSection';
+import SharingSection from './SharingSection';
 import { useAuth } from '../auth/AuthContext';
 import SidebarOrderEditor, { SIDEBAR_VISIBILITY_KEYS } from './SidebarOrderEditor';
 import { normalizeSidebarOrder } from '../sidebarLayout';
@@ -443,6 +444,8 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
           <AccountSection />
 
           <EncryptionSection />
+
+          <SharingSection />
 
           <div className="settings-section">
             <h3>Theme</h3>
