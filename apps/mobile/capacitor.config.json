@@ -1,6 +1,6 @@
 {
   "appId": "com.xprofilesmanager.app",
-  "appName": "X Profiles Manager",
+  "appName": "RP Buddy",
   "webDir": "www",
   "server": {
     "androidScheme": "https"

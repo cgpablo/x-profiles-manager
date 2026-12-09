@@ -6,7 +6,7 @@ const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'apps/mobile/android/app/build/outputs/apk/release/app-release.apk');
 const { version } = require(path.join(root, 'apps/desktop/package.json'));
 const destDir = path.join(root, 'apps/mobile/release');
-const dest = path.join(destDir, `X Profiles Manager-${version}.apk`);
+const dest = path.join(destDir, `RP Buddy-${version}.apk`);
 
 fs.mkdirSync(destDir, { recursive: true });
 fs.copyFileSync(src, dest);

@@ -1,4 +1,4 @@
-# Getting Started - X Profiles Manager
+# Getting Started - RP Buddy
 
 Complete guide to install, run, and test X Profiles Manager on **macOS** and **Windows**.
 

@@ -31,7 +31,7 @@
   },
   "build": {
     "appId": "com.xprofilesmanager.app",
-    "productName": "X Profiles Manager",
+    "productName": "RP Buddy",
     "files": [
       "dist/**/*",
       "package.json"

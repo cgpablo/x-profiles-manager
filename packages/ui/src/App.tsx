@@ -469,7 +469,7 @@ function App() {
                {!sidebarHidden && <rect x="3" y="4" width="6" height="16" fill="currentColor" stroke="none" />}
              </svg>
            </button>
-           <h1>My X Profiles Manager</h1>
+           <h1>RP Buddy</h1>
            {narrow && (
              <button
                type="button"

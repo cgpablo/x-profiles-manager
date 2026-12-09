@@ -1,4 +1,4 @@
-# X Profiles Manager
+# RP Buddy
 
 **Manage multiple isolated Chrome profiles for simultaneous X (Twitter) accounts.**
 
@@ -10,7 +10,7 @@ Run multiple X accounts at the same time without logging out or mixing sessions.
 
 **Problem:** You have multiple X accounts and want to use them simultaneously.
 
-**Solution:** X Profiles Manager creates isolated Chrome profiles, allowing you to:
+**Solution:** RP Buddy creates isolated Chrome profiles, allowing you to:
 - Open 5+ Chrome windows simultaneously
 - Each with a different X account logged in
 - No logout, no session mixing

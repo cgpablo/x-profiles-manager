@@ -185,7 +185,7 @@ export function setupIpcHandlers(): void {
 
   handle('backup:export', async () => {
     const result = await dialog.showSaveDialog({
-      title: 'Export X Profiles Backup',
+      title: 'Export RP Buddy Backup',
       defaultPath: `x-profiles-backup-${new Date().toISOString().split('T')[0]}.zip`,
       filters: BACKUP_FILTERS,
     });
@@ -203,7 +203,7 @@ export function setupIpcHandlers(): void {
         throw new UserFacingError('No profiles selected');
       }
       const result = await dialog.showSaveDialog({
-        title: 'Export Selected X Profiles',
+        title: 'Export Selected RP Buddy Profiles',
         defaultPath: `x-profiles-selected-${new Date().toISOString().split('T')[0]}.zip`,
         filters: BACKUP_FILTERS,
       });
@@ -217,7 +217,7 @@ export function setupIpcHandlers(): void {
 
   handle('backup:import', async () => {
     const result = await dialog.showOpenDialog({
-      title: 'Import X Profiles Backup',
+      title: 'Import RP Buddy Backup',
       properties: ['openFile'],
       filters: BACKUP_FILTERS,
     });
