@@ -103,12 +103,16 @@ const folders: Kind = {
   singleton: false,
   fromSnapshot: (snapshot) =>
     snapshot.folders.map((f) =>
-      item(f.id, { id: f.id, name: f.name, color: f.color, icon: f.icon, sort_order: f.order ?? 0 }, { created_at: iso(f.createdAt) })
+      item(
+        f.id,
+        { id: f.id, name: f.name, color: f.color, icon: f.icon, sort_order: f.order ?? 0, label: f.label ?? 'active' },
+        { created_at: iso(f.createdAt) }
+      )
     ),
   fromRemote: (r) =>
     item(
       r.id,
-      { id: r.id, name: r.name, color: r.color, icon: r.icon, sort_order: r.sort_order ?? 0 },
+      { id: r.id, name: r.name, color: r.color, icon: r.icon, sort_order: r.sort_order ?? 0, label: r.label ?? 'active' },
       { created_at: r.created_at }
     ),
   addToChanges(changes, upserts, removeIds) {
@@ -120,6 +124,7 @@ const folders: Kind = {
           color: i.row.color,
           icon: i.row.icon,
           order: i.row.sort_order,
+          label: i.row.label,
           createdAt: ms(i.extra.created_at),
         })
       )

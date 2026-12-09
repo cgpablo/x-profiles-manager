@@ -4,7 +4,7 @@
  */
 
 import { createContext } from 'react';
-import type { BrowserProfile, ProfileLabel } from '@xpm/core';
+import type { BrowserProfile, ProfileFolder, ProfileLabel } from '@xpm/core';
 
 export const PROFILE_LABELS: Array<{ id: ProfileLabel; name: string }> = [
   { id: 'active', name: 'Active' },
@@ -21,6 +21,24 @@ export const labelOf = (profile: Pick<BrowserProfile, 'label'>): ProfileLabel =>
 
 export const isProfileVisible = (profile: Pick<BrowserProfile, 'label'>, visible: ReadonlySet<ProfileLabel>): boolean =>
   visible.has(labelOf(profile));
+
+/** Una carpeta sin etiqueta cuenta como activa. */
+export const folderLabelOf = (folder: Pick<ProfileFolder, 'label'>): ProfileLabel => folder.label ?? 'active';
+
+export const isFolderVisible = (folder: Pick<ProfileFolder, 'label'>, visible: ReadonlySet<ProfileLabel>): boolean =>
+  visible.has(folderLabelOf(folder));
+
+/** Ids de las carpetas ocultas por el filtro de etiquetas. */
+export function hiddenFolderIds(folders: ProfileFolder[], visible: ReadonlySet<ProfileLabel>): Set<string> {
+  return new Set(folders.filter((f) => !isFolderVisible(f, visible)).map((f) => f.id));
+}
+
+/** Un perfil se muestra si su etiqueta se muestra Y no está en una carpeta oculta (una carpeta oculta esconde su contenido). */
+export const isProfileShown = (
+  profile: Pick<BrowserProfile, 'label' | 'folderId'>,
+  hiddenFolders: ReadonlySet<string>,
+  visible: ReadonlySet<ProfileLabel>
+): boolean => isProfileVisible(profile, visible) && !(profile.folderId && hiddenFolders.has(profile.folderId));
 
 export interface ProfileLabelFilter {
   visibleLabels: ReadonlySet<ProfileLabel>;

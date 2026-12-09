@@ -215,3 +215,8 @@
 :root[data-theme='light'] .label-switch button.label-badge.label-badge-off {
   color: var(--text-secondary);
 }
+
+/* Carpeta inactiva en el Dashboard: se ve atenuada (sigue siendo visible para poder reactivarla) */
+.folder-card-inactive .folder-info {
+  opacity: 0.6;
+}

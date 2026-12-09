@@ -13,7 +13,7 @@ import SidebarLinkItem from './SidebarLinkItem';
 import SidebarSettings from './SidebarSettings';
 import SidebarPostHelper from './SidebarPostHelper';
 import { NavigationContext, SidebarLayoutContext } from '../navigation';
-import { ProfileLabelFilterContext, isProfileVisible } from '../profileLabels';
+import { ProfileLabelFilterContext, hiddenFolderIds, isFolderVisible, isProfileShown } from '../profileLabels';
 import type { SidebarItemId } from '../sidebarLayout';
 import './Sidebar.css';
 
@@ -95,11 +95,14 @@ export default function Sidebar({
   const { visibleLabels } = useContext(ProfileLabelFilterContext);
 
   // Los perfiles con una etiqueta oculta no aparecen en la barra lateral; los contadores se recalculan sin ellos
-  const visibleProfiles = profiles.filter((p) => isProfileVisible(p, visibleLabels));
+  // Una carpeta con una etiqueta oculta desaparece con los perfiles que contiene
+  const hiddenFolders = hiddenFolderIds(folders, visibleLabels);
+  const visibleFolders = folders.filter((f) => isFolderVisible(f, visibleLabels));
+  const visibleProfiles = profiles.filter((p) => isProfileShown(p, hiddenFolders, visibleLabels));
   const visibleCountByFolder = new Map<string | undefined, number>();
   for (const p of visibleProfiles) visibleCountByFolder.set(p.folderId, (visibleCountByFolder.get(p.folderId) || 0) + 1);
   const visibleOrdered = orderedProfiles
-    ? new Map(Array.from(orderedProfiles, ([key, list]) => [key, list.filter((p) => isProfileVisible(p, visibleLabels))] as const))
+    ? new Map(Array.from(orderedProfiles, ([key, list]) => [key, list.filter((p) => isProfileShown(p, hiddenFolders, visibleLabels))] as const))
     : undefined;
   const renderItem = (id: SidebarItemId): React.ReactNode => {
     switch (id) {
@@ -134,7 +137,8 @@ export default function Sidebar({
 
       {/* Folders Section */}
        <SidebarFolders
-           folders={folders}
+           folders={visibleFolders}
+           hiddenFolderCount={folders.length - visibleFolders.length}
            profiles={visibleProfiles}
            selectedFolderId={selectedFolderId}
            expandedFolders={expandedFolders}

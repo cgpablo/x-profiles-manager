@@ -52,7 +52,7 @@ export default function ProfileLabelFilterButton({ profiles }: ProfileLabelFilte
         type="button"
         className={`panel-header-btn${customized || open ? ' active' : ''}`}
         onClick={() => setOpen((value) => !value)}
-        title="Choose which labels are shown"
+        title="Choose which labels are shown (profiles and folders)"
         aria-haspopup="true"
         aria-expanded={open}
       >
@@ -60,7 +60,7 @@ export default function ProfileLabelFilterButton({ profiles }: ProfileLabelFilte
       </button>
       {open && (
         <div className="plf-menu" role="menu">
-          <div className="plf-title">Show profiles</div>
+          <div className="plf-title">Show profiles &amp; folders</div>
           {PROFILE_LABELS.map(({ id, name }) => (
             <label key={id} className="plf-option">
               <input type="checkbox" checked={visibleLabels.has(id)} onChange={() => toggle(id)} />

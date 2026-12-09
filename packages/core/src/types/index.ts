@@ -64,6 +64,9 @@ export interface FCCharacterInfo {
   sc?: FCLink[];
 }
 
+/** Etiqueta de un perfil o una carpeta: lo inactivo se oculta por defecto de la barra lateral y de la vista de carpetas */
+export type ProfileLabel = 'active' | 'inactive';
+
 export interface ProfileFolder {
   id: string;
   name: string;
@@ -71,10 +74,9 @@ export interface ProfileFolder {
   icon: string; // Unicode icon
   createdAt: number;
   order: number; // For sorting
+  /** Una carpeta oculta esconde también los perfiles que contiene. Sin etiqueta = activa */
+  label?: ProfileLabel;
 }
-
-/** Etiqueta de un perfil: los inactivos se ocultan por defecto de la barra lateral y de la vista de carpetas */
-export type ProfileLabel = 'active' | 'inactive';
 
 export interface BrowserProfile {
   id: string;

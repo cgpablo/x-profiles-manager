@@ -8,7 +8,8 @@ import { createPortal } from 'react-dom';
 import { Tag, ChevronDown, Pin, Folder, FolderBookmark, FolderConnect, Globe, X, Star, Bookmarks, Pen, Trash, Plus, ChatRound } from 'reicon-react';
 import type { ProfileFolder, BrowserProfile } from '@xpm/core';
 import Tooltip from './Tooltip';
-import { LABEL_FACE, PROFILE_LABELS } from '../profileLabels';
+import { LABEL_FACE, PROFILE_LABELS, folderLabelOf } from '../profileLabels';
+import { notifyLocalDataChanged } from '../dataEvents';
 import ProfileAvatarIcon from './ProfileAvatarIcon';
 import DeleteConfirmModal from './DeleteProfileConfirmModal';
 import CharacterInfoModal from './CharacterInfoModal';
@@ -27,6 +28,8 @@ interface SidebarFoldersProps {
   onCreateProfile?: (folderId?: string) => void;
   onEditFolder: (folder: ProfileFolder) => void;
   onDeleteFolder: (folderId: string) => void;
+  /** Carpetas que el filtro de etiquetas está ocultando (no vienen en `folders`) */
+  hiddenFolderCount?: number;
   profileCountByFolder: Map<string | undefined, number>;
    onLaunchProfile?: (profileId: string) => void;
    onCloseProfile?: (profileId: string) => void;
@@ -62,6 +65,7 @@ export default function SidebarFolders({
   onCreateProfile,
   onEditFolder,
   onDeleteFolder,
+  hiddenFolderCount = 0,
   profileCountByFolder,
   onLaunchProfile,
    onCloseProfile,
@@ -1014,6 +1018,28 @@ export default function SidebarFolders({
             {showContextMenu !== 'ungrouped' && (
               <>
                 <div className="context-menu-label">Folder</div>
+                {PROFILE_LABELS.map(({ id, name }) => {
+                  const folder = folders.find((f) => f.id === showContextMenu);
+                  const current = !!folder && folderLabelOf(folder) === id;
+                  return (
+                    <button
+                      key={id}
+                      className={`context-menu-item${current ? ' context-menu-item-current' : ''}`}
+                      title={`Mark the folder as ${name.toLowerCase()}`}
+                      onClick={() => {
+                        if (folder && !current) {
+                          getPlatformAPI()
+                            .folders.update(folder.id, { label: id })
+                            .then(notifyLocalDataChanged)
+                            .catch(console.error);
+                        }
+                        setShowContextMenu(null);
+                      }}
+                    >
+                      <span className="context-menu-face">{LABEL_FACE[id]}</span> {name}
+                    </button>
+                  );
+                })}
                 <button
                   className="context-menu-item"
                   onClick={() => {
@@ -1041,7 +1067,12 @@ export default function SidebarFolders({
          </div>
        , document.body)}
 
-        {folders.length === 0 && (
+        {folders.length === 0 && hiddenFolderCount > 0 && (
+         <div className="sidebar-empty">
+           <p>{hiddenFolderCount === 1 ? '1 folder is' : `${hiddenFolderCount} folders are`} hidden by the label filter</p>
+         </div>
+       )}
+        {folders.length === 0 && hiddenFolderCount === 0 && (
          <div className="sidebar-empty">
            <p>No folders yet</p>
            <button className="btn-primary-small" onClick={onCreateFolder}>

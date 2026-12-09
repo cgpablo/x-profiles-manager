@@ -8,7 +8,7 @@ import type { BrowserProfile, ProfileFolder } from '@xpm/core';
 import { usePlatformAPI } from '../hooks/usePlatformAPI';
 import Sidebar from './Sidebar';
 import ProfileLabelFilterButton from './ProfileLabelFilterButton';
-import { ProfileLabelFilterContext, isProfileVisible } from '../profileLabels';
+import { ProfileLabelFilterContext, hiddenFolderIds, isFolderVisible, isProfileShown } from '../profileLabels';
 import ProfilesPanel from './ProfilesPanel';
 import BrowserPreview from './BrowserPreview';
 import Tooltip from './Tooltip';
@@ -226,7 +226,10 @@ export default function Folders({ folders, profiles, selectedFolderId, onSelectF
 
   // Los perfiles con una etiqueta oculta no aparecen en la vista (el botón de la cabecera elige cuáles se muestran)
   const { visibleLabels } = useContext(ProfileLabelFilterContext);
-  const shownProfiles = profiles.filter((p) => isProfileVisible(p, visibleLabels));
+  // Una carpeta oculta esconde también los perfiles que contiene
+  const hiddenFolders = hiddenFolderIds(folders, visibleLabels);
+  const shownFolders = folders.filter((f) => isFolderVisible(f, visibleLabels));
+  const shownProfiles = profiles.filter((p) => isProfileShown(p, hiddenFolders, visibleLabels));
 
   const profilesToDisplay = isVirtualView
     ? [...shownProfiles].sort((a, b) =>
@@ -289,7 +292,7 @@ export default function Folders({ folders, profiles, selectedFolderId, onSelectF
           <div className="folders-view-main">
            <ProfilesPanel
              profiles={profilesToDisplay}
-             folders={folders}
+             folders={shownFolders}
              selectedFolderId={selectedFolderId}
               expandedFolders={expandedFolders}
               expandedOthers={expandedOthers}

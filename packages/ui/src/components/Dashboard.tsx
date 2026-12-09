@@ -3,7 +3,7 @@
  */
 
 import React, { useState, useEffect, useRef, useContext, useMemo } from 'react';
-import { ProfileLabelFilterContext, isProfileVisible } from '../profileLabels';
+import { LABEL_FACE, PROFILE_LABELS, ProfileLabelFilterContext, folderLabelOf, isProfileVisible } from '../profileLabels';
 import { FolderBookmark, Folder, Pen, Trash } from 'reicon-react';
 import type { BrowserProfile, ProfileFolder, ProfileLabel } from '@xpm/core';
 import { usePlatformAPI } from '../hooks/usePlatformAPI';
@@ -84,7 +84,8 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
       return !newFolder || 
              oldFolder.name !== newFolder.name || 
              oldFolder.color !== newFolder.color || 
-             oldFolder.icon !== newFolder.icon;
+             oldFolder.icon !== newFolder.icon ||
+             oldFolder.label !== newFolder.label;
     });
     
     if (newIds !== prevIds || folderDataChanged) {
@@ -182,6 +183,16 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
       onProfilesChange();
     } catch (error) {
       console.error('Error changing label:', error);
+    }
+  };
+
+  // Aquí se ven todas las carpetas, también las ocultas por el filtro, para poder cambiarles la etiqueta
+  const handleChangeFolderLabel = async (folderId: string, label: ProfileLabel) => {
+    try {
+      await platformAPI.folders.update(folderId, { label });
+      onFoldersChange();
+    } catch (error) {
+      console.error('Error changing folder label:', error);
     }
   };
 
@@ -516,7 +527,7 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
                         <div className="drop-indicator" />
                       )}
                       <div
-                        className={`folder-card ${draggedFolderId === folder.id ? 'dragging' : ''} ${selectedFolderId === folder.id ? 'selected' : ''}`}
+                        className={`folder-card ${draggedFolderId === folder.id ? 'dragging' : ''} ${selectedFolderId === folder.id ? 'selected' : ''}${folderLabelOf(folder) === 'inactive' ? ' folder-card-inactive' : ''}`}
                         draggable
                         onDragStart={(e) => handleFolderDragStart(e, folder.id)}
                         onDragOver={(e) => handleFolderDragOver(e, folder.id)}
@@ -533,6 +544,27 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
                             <span className="profile-count">{profileCountByFolder.get(folder.id) || 0}</span>
                           </div>
                             <div className="folder-actions">
+                              <div className="label-switch" role="radiogroup" aria-label={`Label of ${folder.name}`}>
+                                {PROFILE_LABELS.map(({ id, name }) => {
+                                  const selected = folderLabelOf(folder) === id;
+                                  return (
+                                    <button
+                                      key={id}
+                                      type="button"
+                                      role="radio"
+                                      aria-checked={selected}
+                                      className={`label-badge label-badge-${id}${selected ? '' : ' label-badge-off'}`}
+                                      title={selected ? `${name} folder` : `Set as ${name.toLowerCase()}`}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (!selected) void handleChangeFolderLabel(folder.id, id);
+                                      }}
+                                    >
+                                      {LABEL_FACE[id]}
+                                    </button>
+                                  );
+                                })}
+                              </div>
                               <button
                                 className="action-btn edit-btn"
                                 onClick={() => setEditingFolder(folder)}

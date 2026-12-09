@@ -20,6 +20,7 @@ import {
 import type { AccountRole, UserKeysRow } from '@xpm/sync';
 import type { DevicePlatform, SyncStatus } from '@xpm/sync';
 import { getPlatformAPI } from '../platform';
+import { DATA_SYNCED_EVENT } from '../dataEvents';
 import { resizeImage } from '../imageResize';
 import LoginScreen from '../components/LoginScreen';
 import AccountSwitchPrompt from '../components/AccountSwitchPrompt';
@@ -86,7 +87,7 @@ interface AuthContextValue {
 export const SHARES_CHANGED_EVENT = 'rpbuddy:shares-changed';
 
 /** La sincronización ha cambiado datos locales: las pantallas que los muestran deben recargarse. */
-export const DATA_SYNCED_EVENT = 'rpbuddy:data-synced';
+export { DATA_SYNCED_EVENT } from '../dataEvents';
 
 const AuthContext = createContext<AuthContextValue>({
   configured: false,
