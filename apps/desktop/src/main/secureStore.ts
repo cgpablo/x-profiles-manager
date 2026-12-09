@@ -10,7 +10,7 @@ import { app, safeStorage } from 'electron';
 const filePath = () => path.join(app.getPath('userData'), 'secure-store.json');
 
 /** En Linux sin llavero `safeStorage` cae a un cifrado con clave fija: eso no protege nada, así que no se usa. */
-function available(): boolean {
+function computeAvailable(): boolean {
   if (!safeStorage.isEncryptionAvailable()) return false;
   if (process.platform === 'linux') {
     const backend = (safeStorage as unknown as { getSelectedStorageBackend?: () => string }).getSelectedStorageBackend?.();
@@ -18,6 +18,13 @@ function available(): boolean {
   }
   return true;
 }
+
+// Cada acceso al llavero puede abrir un aviso del sistema, así que se hace como mucho una vez por arranque
+let availableCache: boolean | null = null;
+const available = (): boolean => (availableCache ??= computeAvailable());
+
+/** Valores ya descifrados en esta sesión (en memoria del proceso principal; nunca se escriben en claro). */
+const decrypted = new Map<string, string | null>();
 
 function readAll(): Record<string, string> {
   try {
@@ -33,13 +40,19 @@ function writeAll(values: Record<string, string>): void {
 
 export const secureStore = {
   get(key: string): string | null {
+    if (decrypted.has(key)) return decrypted.get(key) ?? null;
     const stored = readAll()[key];
-    if (!stored || !available()) return null;
+    // Sin nada guardado no se toca el llavero
+    if (!stored) return null;
+    if (!available()) return null;
+    let value: string | null = null;
     try {
-      return safeStorage.decryptString(Buffer.from(stored, 'base64'));
+      value = safeStorage.decryptString(Buffer.from(stored, 'base64'));
     } catch {
-      return null;
+      value = null;
     }
+    decrypted.set(key, value);
+    return value;
   },
 
   set(key: string, value: string): boolean {
@@ -47,10 +60,12 @@ export const secureStore = {
     const values = readAll();
     values[key] = safeStorage.encryptString(value).toString('base64');
     writeAll(values);
+    decrypted.set(key, value);
     return true;
   },
 
   remove(key: string): void {
+    decrypted.delete(key);
     const values = readAll();
     if (!(key in values)) return;
     delete values[key];
