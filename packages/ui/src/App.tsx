@@ -555,15 +555,6 @@ function App() {
                 </button>
               )}
             </div>
-            {activeProfilesCount > 0 && (
-              <button
-                className="btn-close-all"
-                onClick={handleCloseAll}
-                title={`Close all ${activeProfilesCount} active profile(s)`}
-              >
-                <><X size={14} /> Close actives</>
-              </button>
-            )}
             <div className="symbol-copy-group">
               <div className="symbol-counter">
                 <button
@@ -593,6 +584,15 @@ function App() {
                 {symbolCopied ? <Check size={14} /> : '—'}
               </button>
             </div>
+            {activeProfilesCount > 0 && (
+              <button
+                className="btn-close-all"
+                onClick={handleCloseAll}
+                title={`Close all ${activeProfilesCount} active profile(s)`}
+              >
+                <><X size={14} /> Close actives</>
+              </button>
+            )}
          </div>
          {orderSavedMessage && (
            <div className="nav-saved-banner">Order saved!</div>
