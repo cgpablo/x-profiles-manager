@@ -3,6 +3,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   SHARE_DURATIONS,
   listOutgoing,
@@ -116,10 +117,33 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
       await loadShares();
     });
 
+  // Escape cierra el diálogo (salvo mientras se está compartiendo)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [busy, onClose]);
+
   if (!user) return null;
 
-  return (
-    <div className="modal-overlay" onClick={() => !busy && onClose()}>
+  // Va al <body>: este diálogo se abre desde la tarjeta del perfil, que se desplaza al pasar el ratón (transform).
+  // Dentro de ella, un `position: fixed` se colocaría respecto a la tarjeta y parpadearía.
+  return createPortal(
+    <div
+      className="modal-overlay"
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!busy) onClose();
+      }}
+      // React propaga los eventos de un portal por el árbol de la tarjeta: se cortan para que no abran su menú
+      // contextual ni su arrastre mientras el diálogo está abierto
+      onContextMenu={(e) => e.stopPropagation()}
+      onDragStart={(e) => e.stopPropagation()}
+      onDragOver={(e) => e.stopPropagation()}
+      onDrop={(e) => e.stopPropagation()}
+    >
       <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
         <div className="modal-header">
           <h2>Share “{profile.name}”</h2>
@@ -249,6 +273,7 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
           <button className="btn-secondary" onClick={onClose} disabled={busy}>Close</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
