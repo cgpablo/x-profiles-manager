@@ -68,3 +68,23 @@
   padding: 0.5rem 0;
   text-align: center;
 }
+
+.char-info-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0.75rem 1.25rem 1rem;
+}
+
+.char-info-add-btn {
+  background: var(--primary);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 0.45rem 0.9rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.char-info-add-btn:hover {
+  filter: brightness(1.1);
+}

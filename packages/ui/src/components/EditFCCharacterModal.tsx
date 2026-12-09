@@ -3,6 +3,7 @@
  */
 
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'reicon-react';
 import type { BrowserProfile, FCCharacterInfo } from '@xpm/core';
 import { usePlatformAPI } from '../hooks/usePlatformAPI';
@@ -83,8 +84,9 @@ export default function EditFCCharacterModal({ profile, onClose, onSaved }: Edit
     }
   };
 
-  return (
-    <div className="modal-overlay">
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  return createPortal(
+    <div className="modal-overlay" onClick={stop} onContextMenu={stop} onMouseDown={stop} onDragStart={stop}>
       <div className="modal-content fc-modal" ref={modalRef}>
         {/* Header */}
         <div className="modal-header">
@@ -240,6 +242,7 @@ export default function EditFCCharacterModal({ profile, onClose, onSaved }: Edit
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

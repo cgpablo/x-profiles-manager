@@ -2,9 +2,12 @@
  * CharacterInfoModal - Read-only view of a profile's Character Hub data
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { BrowserProfile } from '@xpm/core';
+import EditFCCharacterModal from './EditFCCharacterModal';
+import { usePlatformAPI } from '../hooks/usePlatformAPI';
+import { notifyLocalDataChanged } from '../dataEvents';
 import './CharacterInfoModal.css';
 import './CharacterHub.css';
 
@@ -13,14 +16,35 @@ interface CharacterInfoModalProps {
   onClose: () => void;
 }
 
-export default function CharacterInfoModal({ profile, onClose }: CharacterInfoModalProps) {
+export default function CharacterInfoModal({ profile: initialProfile, onClose }: CharacterInfoModalProps) {
+  const platformAPI = usePlatformAPI();
+  const [profile, setProfile] = useState(initialProfile);
+  const [editing, setEditing] = useState(false);
+
   useEffect(() => {
+    if (editing) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [onClose, editing]);
+
+  const handleSaved = async () => {
+    try {
+      const all = await platformAPI.profiles.getAll();
+      const fresh = all.find((p) => p.id === profile.id);
+      if (fresh) setProfile(fresh);
+    } catch (e) {
+      console.error(e);
+    }
+    notifyLocalDataChanged();
+    setEditing(false);
+  };
+
+  if (editing) {
+    return <EditFCCharacterModal profile={profile} onClose={() => setEditing(false)} onSaved={handleSaved} />;
+  }
 
   const fcInfo = profile.fcInfo;
   const hasIg = (fcInfo?.ig?.length ?? 0) > 0;
@@ -102,6 +126,14 @@ export default function CharacterInfoModal({ profile, onClose }: CharacterInfoMo
             </div>
           )}
         </div>
+
+        {!profile.sharedFrom && (
+          <div className="char-info-actions">
+            <button className="char-info-add-btn" onClick={() => setEditing(true)}>
+              + Add sources
+            </button>
+          </div>
+        )}
 
       </div>
     </div>,
