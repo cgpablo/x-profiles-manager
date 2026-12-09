@@ -10,6 +10,13 @@ import { usePlatformAPI } from '../hooks/usePlatformAPI';
 import { useModalClose } from '../hooks/useModalClose';
 import './EditFCCharacterModal.css';
 
+type Network = 'ig' | 'x' | 'tiktok';
+const NETWORKS: Array<{ id: Network; label: string }> = [
+  { id: 'ig', label: 'IG' },
+  { id: 'x', label: 'X' },
+  { id: 'tiktok', label: 'TikTok' },
+];
+
 interface EditFCCharacterModalProps {
   profile: BrowserProfile;
   onClose: () => void;
@@ -20,11 +27,13 @@ export default function EditFCCharacterModal({ profile, onClose, onSaved }: Edit
   const platformAPI = usePlatformAPI();
   const modalRef = useModalClose({ onClose });
 
-  const [igTags, setIgTags] = useState<string[]>(profile.fcInfo?.ig ?? []);
-  const [igInput, setIgInput] = useState('');
-
-  const [xTags, setXTags] = useState<string[]>(profile.fcInfo?.x ?? []);
-  const [xInput, setXInput] = useState('');
+  const [tags, setTags] = useState<Record<Network, string[]>>({
+    ig: profile.fcInfo?.ig ?? [],
+    x: profile.fcInfo?.x ?? [],
+    tiktok: profile.fcInfo?.tiktok ?? [],
+  });
+  const [network, setNetwork] = useState<Network>('ig');
+  const [handleInput, setHandleInput] = useState('');
 
   const [scLinks, setScLinks] = useState<Array<{ text: string; url: string }>>(
     profile.fcInfo?.sc ?? []
@@ -34,25 +43,16 @@ export default function EditFCCharacterModal({ profile, onClose, onSaved }: Edit
 
   const [loading, setLoading] = useState(false);
 
-  /* --- ig handlers --- */
-  const handleAddIgTag = () => {
-    const t = igInput.trim();
-    if (t && !igTags.includes(t)) {
-      setIgTags([...igTags, t]);
-      setIgInput('');
+  /* --- social handlers --- */
+  const handleAddTag = () => {
+    const t = handleInput.trim();
+    if (t && !tags[network].includes(t)) {
+      setTags({ ...tags, [network]: [...tags[network], t] });
+      setHandleInput('');
     }
   };
-  const handleRemoveIgTag = (tag: string) => setIgTags(igTags.filter((t) => t !== tag));
-
-  /* --- x handlers --- */
-  const handleAddXTag = () => {
-    const t = xInput.trim();
-    if (t && !xTags.includes(t)) {
-      setXTags([...xTags, t]);
-      setXInput('');
-    }
-  };
-  const handleRemoveXTag = (tag: string) => setXTags(xTags.filter((t) => t !== tag));
+  const handleRemoveTag = (n: Network, tag: string) =>
+    setTags({ ...tags, [n]: tags[n].filter((t) => t !== tag) });
 
   /* --- others (sc) handlers --- */
   const handleAddLink = () => {
@@ -71,8 +71,9 @@ export default function EditFCCharacterModal({ profile, onClose, onSaved }: Edit
     setLoading(true);
     try {
       const fcInfo: FCCharacterInfo = {
-        ig: igTags.length > 0 ? igTags : undefined,
-        x: xTags.length > 0 ? xTags : undefined,
+        ig: tags.ig.length > 0 ? tags.ig : undefined,
+        x: tags.x.length > 0 ? tags.x : undefined,
+        tiktok: tags.tiktok.length > 0 ? tags.tiktok : undefined,
         sc: scLinks.length > 0 ? scLinks : undefined,
       };
       await platformAPI.profiles.update(profile.id, { fcInfo } as any);
@@ -95,83 +96,52 @@ export default function EditFCCharacterModal({ profile, onClose, onSaved }: Edit
         </div>
 
         <div className="modal-form fc-modal-form">
-          {/* ig section */}
+          {/* social handles: network selector + handle */}
           <div className="fc-field-group">
-            <label className="fc-field-label">ig</label>
+            <label className="fc-field-label">social</label>
             <div className="fc-input-row">
+              <select
+                className="fc-input fc-network-select"
+                value={network}
+                onChange={(e) => setNetwork(e.target.value as Network)}
+                disabled={loading}
+              >
+                {NETWORKS.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
+              </select>
               <input
                 type="text"
                 className="fc-input"
-                value={igInput}
-                onChange={(e) => setIgInput(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddIgTag(); } }}
-                placeholder="Add Instagram handle..."
+                value={handleInput}
+                onChange={(e) => setHandleInput(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddTag(); } }}
+                placeholder={`Add ${NETWORKS.find((n) => n.id === network)!.label} handle...`}
                 disabled={loading}
               />
               <button
                 type="button"
                 className="btn-fc-add"
-                onClick={handleAddIgTag}
-                disabled={!igInput.trim() || loading}
+                onClick={handleAddTag}
+                disabled={!handleInput.trim() || loading}
               >
                 Add
               </button>
             </div>
             <div className="fc-tags-list">
-              {igTags.length === 0 && <span className="fc-hint">No tags yet</span>}
-              {igTags.map((tag) => (
-                <span key={tag} className="fc-tag-chip">
+              {NETWORKS.every((n) => tags[n.id].length === 0) && <span className="fc-hint">No tags yet</span>}
+              {NETWORKS.map((n) => tags[n.id].map((tag) => (
+                <span key={`${n.id}:${tag}`} className="fc-tag-chip">
+                  <span className="fc-tag-network">{n.label}</span>
                   {tag}
                   <button
                     type="button"
                     className="btn-fc-remove"
-                    onClick={() => handleRemoveIgTag(tag)}
+                    onClick={() => handleRemoveTag(n.id, tag)}
                     aria-label={`Remove ${tag}`}
                   >
                     <X size={14} weight="Outline" />
                   </button>
                 </span>
-              ))}
-            </div>
-          </div>
-
-          {/* x section */}
-          <div className="fc-field-group">
-            <label className="fc-field-label">x</label>
-            <div className="fc-input-row">
-              <input
-                type="text"
-                className="fc-input"
-                value={xInput}
-                onChange={(e) => setXInput(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddXTag(); } }}
-                placeholder="Add X/Twitter handle..."
-                disabled={loading}
-              />
-              <button
-                type="button"
-                className="btn-fc-add"
-                onClick={handleAddXTag}
-                disabled={!xInput.trim() || loading}
-              >
-                Add
-              </button>
-            </div>
-            <div className="fc-tags-list">
-              {xTags.length === 0 && <span className="fc-hint">No tags yet</span>}
-              {xTags.map((tag) => (
-                <span key={tag} className="fc-tag-chip">
-                  {tag}
-                  <button
-                    type="button"
-                    className="btn-fc-remove"
-                    onClick={() => handleRemoveXTag(tag)}
-                    aria-label={`Remove ${tag}`}
-                  >
-                    <X size={14} weight="Outline" />
-                  </button>
-                </span>
-              ))}
+              )))}
             </div>
           </div>
 

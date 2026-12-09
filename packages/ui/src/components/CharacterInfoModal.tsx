@@ -49,8 +49,9 @@ export default function CharacterInfoModal({ profile: initialProfile, onClose }:
   const fcInfo = profile.fcInfo;
   const hasIg = (fcInfo?.ig?.length ?? 0) > 0;
   const hasX  = (fcInfo?.x?.length ?? 0) > 0;
+  const hasTt = (fcInfo?.tiktok?.length ?? 0) > 0;
   const hasSc = (fcInfo?.sc?.length ?? 0) > 0;
-  const hasAny = hasIg || hasX || hasSc;
+  const hasAny = hasIg || hasX || hasTt || hasSc;
 
   const openExternal = (url: string) => window.open(url, '_blank');
 
@@ -105,6 +106,24 @@ export default function CharacterInfoModal({ profile: initialProfile, onClose }:
                         className="ch-fc-tag ch-fc-tag-link"
                         onClick={() => openExternal(`https://x.com/${tag}`)}
                         title={`Open @${tag} on X`}
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {hasTt && (
+                <div className="ch-fc-row">
+                  <span className="ch-fc-label">tiktok</span>
+                  <div className="ch-fc-tags">
+                    {fcInfo!.tiktok!.map((tag, i) => (
+                      <button
+                        key={i}
+                        className="ch-fc-tag ch-fc-tag-link"
+                        onClick={() => openExternal(`https://www.tiktok.com/@${tag.replace(/^@/, '')}`)}
+                        title={`Open @${tag} on TikTok`}
                       >
                         {tag}
                       </button>

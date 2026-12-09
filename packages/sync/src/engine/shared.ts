@@ -58,6 +58,7 @@ export async function fetchSharedSet(sb: SupabaseClient, userId: string, private
     for (const link of ((links.data ?? []) as Row[]).sort((a, b) => a.position - b.position)) {
       if (link.kind === 'ig') (fc.ig ??= []).push(link.value);
       else if (link.kind === 'x') (fc.x ??= []).push(link.value);
+      else if (link.kind === 'tiktok') (fc.tiktok ??= []).push(link.value);
       else (fc.sc ??= []).push({ text: link.value, url: link.url });
     }
 

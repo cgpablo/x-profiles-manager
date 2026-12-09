@@ -61,6 +61,7 @@ export interface FCLink {
 export interface FCCharacterInfo {
   ig?: string[];
   x?: string[];
+  tiktok?: string[];
   sc?: FCLink[];
 }
 

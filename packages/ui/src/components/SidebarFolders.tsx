@@ -522,7 +522,7 @@ export default function SidebarFolders({
                                          <><FolderConnect size={12} weight="Outline" /> Open directory</>
                                        </button>
                                      )}
-                                     {((profile.fcInfo?.ig?.length ?? 0) > 0 || (profile.fcInfo?.x?.length ?? 0) > 0 || (profile.fcInfo?.sc?.length ?? 0) > 0) && (
+                                     {((profile.fcInfo?.ig?.length ?? 0) > 0 || (profile.fcInfo?.x?.length ?? 0) > 0 || (profile.fcInfo?.tiktok?.length ?? 0) > 0 || (profile.fcInfo?.sc?.length ?? 0) > 0) && (
                                        <button
                                          className="context-menu-item"
                                          onClick={() => { setCharacterInfoProfile(profile); setProfileContextMenu(null); }}
@@ -854,7 +854,7 @@ export default function SidebarFolders({
                                          <><FolderConnect size={12} weight="Outline" /> Open directory</>
                                        </button>
                                      )}
-                                     {((profile.fcInfo?.ig?.length ?? 0) > 0 || (profile.fcInfo?.x?.length ?? 0) > 0 || (profile.fcInfo?.sc?.length ?? 0) > 0) && (
+                                     {((profile.fcInfo?.ig?.length ?? 0) > 0 || (profile.fcInfo?.x?.length ?? 0) > 0 || (profile.fcInfo?.tiktok?.length ?? 0) > 0 || (profile.fcInfo?.sc?.length ?? 0) > 0) && (
                                        <button
                                          className="context-menu-item"
                                          onClick={() => { setCharacterInfoProfile(profile); setProfileContextMenu(null); }}

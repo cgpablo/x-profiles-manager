@@ -180,6 +180,7 @@ export default function CharacterHub({
         if (p.name.toLowerCase().includes(q)) return true;
         if (p.fcInfo?.ig?.some(tag => tag.toLowerCase().includes(q))) return true;
         if (p.fcInfo?.x?.some(tag => tag.toLowerCase().includes(q))) return true;
+        if (p.fcInfo?.tiktok?.some(tag => tag.toLowerCase().includes(q))) return true;
         if (p.fcInfo?.sc?.some(link =>
           link.text.toLowerCase().includes(q) || link.url.toLowerCase().includes(q)
         )) return true;
@@ -275,6 +276,7 @@ export default function CharacterHub({
           {filteredProfiles.map((profile) => {
             const hasIg = (profile.fcInfo?.ig?.length ?? 0) > 0;
             const hasX  = (profile.fcInfo?.x?.length ?? 0) > 0;
+            const hasTt = (profile.fcInfo?.tiktok?.length ?? 0) > 0;
             const hasSc = (profile.fcInfo?.sc?.length ?? 0) > 0;
             return (
               <div key={profile.id} className="ch-card">
@@ -318,6 +320,23 @@ export default function CharacterHub({
                         </div>
                       </div>
                     )}
+                    {hasTt && (
+                      <div className="ch-fc-row">
+                        <span className="ch-fc-label">tiktok</span>
+                        <div className="ch-fc-tags">
+                          {profile.fcInfo!.tiktok!.map((tag, i) => (
+                            <button
+                              key={i}
+                              className="ch-fc-tag ch-fc-tag-link"
+                              onClick={() => openExternal(`https://www.tiktok.com/@${tag.replace(/^@/, '')}`)}
+                              title={`Open @${tag} on TikTok`}
+                            >
+                              {tag}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     {hasSc && (
                       <div className="ch-fc-row">
                         <span className="ch-fc-label">others</span>
@@ -335,7 +354,7 @@ export default function CharacterHub({
                         </div>
                       </div>
                     )}
-                    {!hasIg && !hasX && !hasSc && (
+                    {!hasIg && !hasX && !hasTt && !hasSc && (
                       <span className="ch-fc-empty">No faceclaim info</span>
                     )}
                   </div>

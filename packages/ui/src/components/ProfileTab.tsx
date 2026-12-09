@@ -136,6 +136,7 @@ export default function ProfileTab({
   const hasFcInfo =
     (profile.fcInfo?.ig?.length ?? 0) > 0 ||
     (profile.fcInfo?.x?.length ?? 0) > 0 ||
+    (profile.fcInfo?.tiktok?.length ?? 0) > 0 ||
     (profile.fcInfo?.sc?.length ?? 0) > 0;
 
   // Convert file path to data URL on mount or when imagePath changes

@@ -135,13 +135,14 @@ const folders: Kind = {
 
 // ───────────────────────── Perfiles ─────────────────────────
 
-const FC_ORDER: Record<string, number> = { ig: 0, x: 1, sc: 2 };
+const FC_ORDER: Record<string, number> = { ig: 0, x: 1, tiktok: 2, sc: 3 };
 
 function fcToChildren(fc: FCCharacterInfo | undefined): Row[] {
   if (!fc) return [];
   const links: Row[] = [];
   (fc.ig ?? []).forEach((value, position) => links.push({ kind: 'ig', value, url: null, position }));
   (fc.x ?? []).forEach((value, position) => links.push({ kind: 'x', value, url: null, position }));
+  (fc.tiktok ?? []).forEach((value, position) => links.push({ kind: 'tiktok', value, url: null, position }));
   (fc.sc ?? []).forEach((link, position) => links.push({ kind: 'sc', value: link.text, url: link.url, position }));
   return links;
 }
@@ -153,6 +154,7 @@ function childrenToFc(children: Row[]): FCCharacterInfo | undefined {
   for (const link of sorted) {
     if (link.kind === 'ig') (fc.ig ??= []).push(link.value);
     else if (link.kind === 'x') (fc.x ??= []).push(link.value);
+    else if (link.kind === 'tiktok') (fc.tiktok ??= []).push(link.value);
     else (fc.sc ??= []).push({ text: link.value, url: link.url });
   }
   return fc;
