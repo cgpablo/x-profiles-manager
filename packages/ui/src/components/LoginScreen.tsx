@@ -4,6 +4,7 @@
 
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import { useT } from '../i18n';
 import logo from '../assets/logo.png';
 import './LoginScreen.css';
 
@@ -17,6 +18,7 @@ const GoogleLogo = () => (
 );
 
 export default function LoginScreen() {
+  const t = useT();
   const { loading, signIn } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,15 +41,15 @@ export default function LoginScreen() {
         <img className="login-logo" src={logo} alt="RP Buddy" />
         <h1 className="login-title">RP Buddy</h1>
         {loading ? (
-          <p className="login-subtitle">Cargando…</p>
+          <p className="login-subtitle">{t('Loading…')}</p>
         ) : (
           <>
-            <p className="login-subtitle">Inicia sesión para acceder a tus perfiles, carpetas y ajustes.</p>
+            <p className="login-subtitle">{t('Sign in to access your profiles, folders and settings.')}</p>
             <button className="login-google-btn" onClick={handleSignIn} disabled={busy}>
               <GoogleLogo />
-              {busy ? 'Esperando al navegador…' : 'Continuar con Google'}
+              {busy ? t('Waiting for the browser…') : t('Continue with Google')}
             </button>
-            {busy && <p className="login-hint">Completa el inicio de sesión en la ventana del navegador.</p>}
+            {busy && <p className="login-hint">{t('Complete the sign-in in the browser window.')}</p>}
             {error && <p className="login-error" role="alert">{error}</p>}
           </>
         )}

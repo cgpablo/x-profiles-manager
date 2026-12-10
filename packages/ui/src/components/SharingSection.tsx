@@ -6,15 +6,19 @@ import { useCallback, useEffect, useState } from 'react';
 import { SHARE_DURATIONS, acceptShare, leaveShare, listIncoming, listOutgoing, revokeShare, setShareDuration } from '@xpm/sync';
 import type { IncomingShare, OutgoingShare, ShareDuration } from '@xpm/sync';
 import { DATA_SYNCED_EVENT, SHARES_CHANGED_EVENT, useAuth } from '../auth/AuthContext';
+import { useT } from '../i18n';
 import { getPlatformAPI } from '../platform';
+import type { BrowserProfile } from '@xpm/core';
+import ProfileAvatar from './ProfileAvatar';
 import { durationOf, expiryLabel } from '../sharing/format';
 import './Sharing.css';
 
 export default function SharingSection() {
+  const t = useT();
   const { user, encryption, syncNow } = useAuth();
   const [incoming, setIncoming] = useState<IncomingShare[]>([]);
   const [outgoing, setOutgoing] = useState<OutgoingShare[]>([]);
-  const [names, setNames] = useState<Map<string, string>>(new Map());
+  const [localProfiles, setLocalProfiles] = useState<Map<string, BrowserProfile>>(new Map());
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,7 +30,7 @@ export default function SharingSection() {
       const [inc, out, profiles] = await Promise.all([listIncoming(userId), listOutgoing(userId), getPlatformAPI().profiles.getAll()]);
       setIncoming(inc);
       setOutgoing(out);
-      setNames(new Map(profiles.map((p) => [p.id, p.name])));
+      setLocalProfiles(new Map(profiles.map((p) => [p.id, p])));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -60,29 +64,39 @@ export default function SharingSection() {
 
   const pending = incoming.filter((s) => s.status === 'pending');
   const accepted = incoming.filter((s) => s.status === 'accepted');
-  const owner = (s: IncomingShare) => s.ownerName || s.ownerEmail || 'Someone';
+  const profileName = (s: IncomingShare) => localProfiles.get(s.profileId)?.name ?? t('Shared profile');
+  const avatar = (profileId: string) => (
+    <ProfileAvatar
+      className="share-row-avatar"
+      profile={localProfiles.get(profileId) ?? { id: profileId, name: '?', color: '#6b7280' }}
+    />
+  );
 
   return (
+    <>
     <div className="settings-section">
-      <h3>Sharing</h3>
+      <h3>{t('Shared with you')}</h3>
       <div className="setting-item">
-        <label>Shared with you</label>
         {encryption.state !== 'unlocked' && incoming.length > 0 && (
-          <p className="encryption-hint">Unlock encrypted sync above to receive the profiles shared with you.</p>
+          <p className="encryption-hint">{t('Unlock encrypted sync above to receive the profiles shared with you.')}</p>
         )}
         {incoming.length === 0 ? (
-          <p className="share-empty">Nobody has shared a profile with you.</p>
+          <p className="share-empty">{t('Nobody has shared a profile with you.')}</p>
         ) : (
           <div className="share-list">
             {[...pending, ...accepted].map((share) => (
               <div key={share.id} className="share-row">
+                <div className="share-row-lead">
+                {avatar(share.profileId)}
                 <div className="share-row-info">
                   <span className="share-row-title">
-                    {share.status === 'pending' ? `${owner(share)} wants to share a profile` : `Profile from ${owner(share)}`}
+                    {profileName(share)}
                   </span>
                   <span className="share-row-meta">
-                    {share.ownerEmail} · {expiryLabel(share.expiresAt)}
+                    {t('from {name}', { name: share.ownerName || t('Someone') })} · {share.status === 'pending' ? t('not accepted yet') : t('accepted')} ·{' '}
+                    {expiryLabel(share.expiresAt)}
                   </span>
+                </div>
                 </div>
                 <div className="share-row-actions">
                   {share.status === 'pending' ? (
@@ -92,10 +106,10 @@ export default function SharingSection() {
                         disabled={busyId === share.id}
                         onClick={() => act(share.id, () => acceptShare(share.id), true)}
                       >
-                        Accept
+                        {t('Accept')}
                       </button>
                       <button className="share-btn" disabled={busyId === share.id} onClick={() => act(share.id, () => leaveShare(share.id))}>
-                        Decline
+                        {t('Decline')}
                       </button>
                     </>
                   ) : (
@@ -103,12 +117,12 @@ export default function SharingSection() {
                       className="share-btn share-btn-danger"
                       disabled={busyId === share.id}
                       onClick={() => {
-                        if (window.confirm(`Stop receiving this profile from ${owner(share)}? It will be removed from this device.`)) {
+                        if (window.confirm(t('Stop receiving "{name}"? It will be removed from this device.', { name: profileName(share) }))) {
                           void act(share.id, () => leaveShare(share.id), true);
                         }
                       }}
                     >
-                      Remove
+                      {t('Remove')}
                     </button>
                   )}
                 </div>
@@ -117,21 +131,26 @@ export default function SharingSection() {
           </div>
         )}
       </div>
+    </div>
 
+    <div className="settings-section">
+      <h3>{t('Shared by you')}</h3>
       <div className="setting-item">
-        <label>Shared by you</label>
         {outgoing.length === 0 ? (
-          <p className="share-empty">You have not shared any profile. Use the share button on a profile card.</p>
+          <p className="share-empty">{t('You have not shared any profile. Use the share button on a profile card.')}</p>
         ) : (
           <div className="share-list">
             {outgoing.map((share) => (
               <div key={share.id} className="share-row">
+                <div className="share-row-lead">
+                {avatar(share.profileId)}
                 <div className="share-row-info">
-                  <span className="share-row-title">{names.get(share.profileId) ?? 'Profile'}</span>
+                  <span className="share-row-title">{localProfiles.get(share.profileId)?.name ?? t('Profile')}</span>
                   <span className="share-row-meta">
-                    with {share.recipientName || share.recipientEmail} · {share.status === 'pending' ? 'not accepted yet' : 'accepted'} ·{' '}
+                    {t('with {name}', { name: share.recipientName || share.recipientEmail })} · {share.status === 'pending' ? t('not accepted yet') : t('accepted')} ·{' '}
                     {expiryLabel(share.expiresAt)}
                   </span>
+                </div>
                 </div>
                 <div className="share-row-actions">
                   <select
@@ -139,22 +158,22 @@ export default function SharingSection() {
                     value={durationOf(share.expiresAt)}
                     disabled={busyId === share.id}
                     onChange={(e) => act(share.id, () => setShareDuration(share.id, e.target.value as ShareDuration))}
-                    aria-label="Change how long it is shared"
+                    aria-label={t('Change how long it is shared')}
                   >
                     {SHARE_DURATIONS.map((d) => (
-                      <option key={d.value} value={d.value}>{d.label}</option>
+                      <option key={d.value} value={d.value}>{t(d.label)}</option>
                     ))}
                   </select>
                   <button
                     className="share-btn share-btn-danger"
                     disabled={busyId === share.id}
                     onClick={() => {
-                      if (window.confirm(`Stop sharing with ${share.recipientName || share.recipientEmail}? They lose access immediately.`)) {
+                      if (window.confirm(t('Stop sharing with {name}? They lose access immediately.', { name: share.recipientName || share.recipientEmail }))) {
                         void act(share.id, () => revokeShare(share.id));
                       }
                     }}
                   >
-                    Stop sharing
+                    {t('Stop sharing')}
                   </button>
                 </div>
               </div>
@@ -164,5 +183,6 @@ export default function SharingSection() {
       </div>
       {error && <p className="share-error" role="alert">{error}</p>}
     </div>
+    </>
   );
 }

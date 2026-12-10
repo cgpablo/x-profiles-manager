@@ -5,6 +5,7 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { Copy, CopySuccess, Send, UserCircle, Pen2, ChatRoundDots, ChevronDown, Reply, QuoteUp, Eye, ImagePlus, X, Floppy, Trash } from 'reicon-react';
 import type { BrowserProfile, PostDraft, ProfileFolder } from '@xpm/core';
+import { useT } from '../i18n';
 import { usePlatformAPI, useCapabilities } from '../hooks/usePlatformAPI';
 import { COUNTER_TOKEN, DEFAULT_MARKER, MARKER_PAIRS, autoPairMarker, DEFAULT_POST_LIMIT, DEFAULT_SEPARATOR, postLength, splitIntoPosts } from '../postSplitter';
 import { clearStyles, styleTyped, toggleStyle, type StyleFlag } from '../textStyles';
@@ -17,6 +18,7 @@ import CreateFolderModal from './CreateFolderModal';
 import EditFolderModal from './EditFolderModal';
 import './PostHelperView.css';
 import './ProfilesPanel.css';
+import { inFolder } from '../folderGroups';
 
 interface PostHelperViewProps {
   folders: ProfileFolder[];
@@ -107,6 +109,7 @@ export default function PostHelperView({
   onToggleAllFolders,
   onFoldersChange,
 }: PostHelperViewProps) {
+  const t = useT();
   const platformAPI = usePlatformAPI();
   const capabilities = useCapabilities();
   const [threadBusy, setThreadBusy] = useState(false);
@@ -203,7 +206,7 @@ export default function PostHelperView({
 
   const handleSaveDraft = async () => {
     if (!text.trim()) {
-      flashDraftNote('Write something first');
+      flashDraftNote(t('Write something first'));
       return;
     }
     setDraftBusy(true);
@@ -218,15 +221,15 @@ export default function PostHelperView({
       });
       setCurrentDraftId(saved.id);
       await loadDrafts();
-      flashDraftNote('Draft saved');
+      flashDraftNote(t('Draft saved'));
     } catch (error) {
-      flashDraftNote(`Could not save: ${error instanceof Error ? error.message : String(error)}`);
+      flashDraftNote(t('Could not save: {error}', { error: error instanceof Error ? error.message : String(error) }));
     } finally {
       setDraftBusy(false);
     }
   };
 
-  const confirmDiscard = () => !hasUnsavedText || window.confirm('Discard the text you have not saved?');
+  const confirmDiscard = () => !hasUnsavedText || window.confirm(t('Discard the text you have not saved?'));
 
   const handleOpenDraft = (draft: PostDraft) => {
     if (draft.id !== currentDraftId && !confirmDiscard()) return;
@@ -251,13 +254,13 @@ export default function PostHelperView({
   };
 
   const handleDeleteDraft = async (draft: PostDraft) => {
-    if (!window.confirm(`Delete the draft "${draft.title}"?`)) return;
+    if (!window.confirm(t('Delete the draft "{title}"?', { title: draft.title }))) return;
     try {
       await platformAPI.drafts.delete(draft.id);
       if (draft.id === currentDraftId) setCurrentDraftId(null);
       await loadDrafts();
     } catch (error) {
-      flashDraftNote(`Could not delete: ${error instanceof Error ? error.message : String(error)}`);
+      flashDraftNote(t('Could not delete: {error}', { error: error instanceof Error ? error.message : String(error) }));
     }
   };
 
@@ -325,13 +328,13 @@ export default function PostHelperView({
     if (!selectedProfile) return;
     setPostError(null);
     setThreadBusy(true);
-    let reason = 'unknown error';
+    let reason = t('unknown error');
     try {
       if (await options.action()) {
         setDoneIndexes((prev) => new Set([...prev, ...options.doneIndexes]));
         return;
       }
-      reason = 'not supported on this platform';
+      reason = t('not supported on this platform');
     } catch (error) {
       console.error(options.summary, error);
       reason = error instanceof Error ? error.message : String(error);
@@ -343,7 +346,7 @@ export default function PostHelperView({
     } catch (error) {
       console.error('Error opening the fallback composer:', error);
     }
-    const imageNote = images.length > 0 ? ' The images were not attached: add them by hand.' : '';
+    const imageNote = images.length > 0 ? ' ' + t('The images were not attached: add them by hand.') : '';
     setPostError({ summary: options.summary, details: `${reason}\n\n${options.fallbackNote}${imageNote}` });
   };
 
@@ -353,10 +356,10 @@ export default function PostHelperView({
 
     if (isQuote && capabilities.postQuote && index === 0 && targetTweetId) {
       await runAutomation({
-        summary: 'Could not quote automatically',
+        summary: t('Could not quote automatically'),
         action: async () => platformAPI.launcher.openQuote(selectedProfile.id, targetTweetId, posts[0], await imagePayload()),
         fallbackUrl: intentUrl(posts[0], quoteParam()),
-        fallbackNote: 'Opened the composer with the post link instead.',
+        fallbackNote: t('Opened the composer with the post link instead.'),
         doneIndexes: [0],
       });
       return;
@@ -364,10 +367,10 @@ export default function PostHelperView({
 
     if (isReply && withImages && targetTweetId) {
       await runAutomation({
-        summary: 'Could not reply automatically',
+        summary: t('Could not reply automatically'),
         action: async () => platformAPI.launcher.openReply(selectedProfile.id, targetTweetId, posts[0], await imagePayload()),
         fallbackUrl: intentUrl(posts[0], `in_reply_to=${targetTweetId}&`),
-        fallbackNote: 'Opened the reply composer instead.',
+        fallbackNote: t('Opened the reply composer instead.'),
         doneIndexes: [0],
       });
       return;
@@ -375,10 +378,10 @@ export default function PostHelperView({
 
     if (!hasTarget && withImages) {
       await runAutomation({
-        summary: 'Could not attach the images automatically',
+        summary: t('Could not attach the images automatically'),
         action: async () => platformAPI.launcher.openThread(selectedProfile.id, [posts[0]], await imagePayload()),
         fallbackUrl: intentUrl(posts[0]),
-        fallbackNote: 'Opened the post composer instead.',
+        fallbackNote: t('Opened the post composer instead.'),
         doneIndexes: [0],
       });
       return;
@@ -389,23 +392,23 @@ export default function PostHelperView({
       const extra = !targetTweetId ? '' : isReply ? `in_reply_to=${targetTweetId}&` : isQuote ? quoteParam() : '';
       const ok = await platformAPI.launcher.openUrl(selectedProfile.id, intentUrl(posts[index], extra));
       if (!ok) {
-        setPostError({ summary: `Could not open the post composer in "${selectedProfile.name}"` });
+        setPostError({ summary: t('Could not open the post composer in "{name}"', { name: selectedProfile.name }) });
         return;
       }
       setDoneIndexes((prev) => new Set(prev).add(index));
     } catch (error) {
       console.error('Error opening post composer:', error);
-      setPostError({ summary: `Could not open the post composer in "${selectedProfile.name}"` });
+      setPostError({ summary: t('Could not open the post composer in "{name}"', { name: selectedProfile.name }) });
     }
   };
 
   const handlePostThread = async () => {
     if (!selectedProfile || posts.length < 2) return;
     await runAutomation({
-      summary: 'Could not build the thread',
+      summary: t('Could not build the thread'),
       action: async () => platformAPI.launcher.openThread(selectedProfile.id, posts, await imagePayload()),
       fallbackUrl: intentUrl(posts[0]),
-      fallbackNote: 'Opened the first post instead.',
+      fallbackNote: t('Opened the first post instead.'),
       doneIndexes: posts.map((_, i) => i),
     });
   };
@@ -414,7 +417,7 @@ export default function PostHelperView({
     const accepted = files.filter((file) => file.type.startsWith('image/'));
     if (accepted.length === 0) return;
     const room = MAX_IMAGES - images.length;
-    if (accepted.length > room) setImageNote(`X allows up to ${MAX_IMAGES} images per post.`);
+    if (accepted.length > room) setImageNote(t('X allows up to {max} images per post.', { max: MAX_IMAGES }));
     else setImageNote(null);
     accepted.slice(0, Math.max(0, room)).forEach((file) => {
       const reader = new FileReader();
@@ -565,7 +568,7 @@ export default function PostHelperView({
   };
 
   const handleOpenAllInBrowser = async (folderId: string) => {
-    const folderProfiles = profiles.filter((p) => p.folderId === folderId || (folderId === 'ungrouped' && !p.folderId));
+    const folderProfiles = profiles.filter((p) => inFolder(p, folderId));
     for (const profile of folderProfiles) {
       try {
         await platformAPI.launcher.launch(profile.id, 'https://x.com');
@@ -577,7 +580,7 @@ export default function PostHelperView({
 
   const handleCloseAllInFolder = async (folderId: string | null) => {
     if (!folderId || typeof folderId !== 'string') return;
-    const folderProfiles = profiles.filter((p) => p.folderId === folderId || (folderId === 'ungrouped' && !p.folderId));
+    const folderProfiles = profiles.filter((p) => inFolder(p, folderId));
     for (const profile of folderProfiles) {
       if (activeStatuses.get(profile.id)) {
         try {
@@ -638,7 +641,7 @@ export default function PostHelperView({
       <div className="ph-content">
         <div className="panel-header">
           <div className="panel-header-content">
-            <h2 className="ph-title">Post Helper</h2>
+            <h2 className="ph-title">{t('Post Helper')}</h2>
           </div>
         </div>
 
@@ -653,13 +656,13 @@ export default function PostHelperView({
                   {isReply ? <Reply size={18} weight="Outline" /> : isQuote ? <QuoteUp size={18} weight="Outline" /> : <Send size={18} weight="Outline" />}
                 </span>
                 <div>
-                  <h3>Action</h3>
-                  <p>{isReply ? 'Reply to an existing post' : isQuote ? 'Quote an existing post' : 'Publish new posts'}</p>
+                  <h3>{t('Action')}</h3>
+                  <p>{isReply ? t('Reply to an existing post') : isQuote ? t('Quote an existing post') : t('Publish new posts')}</p>
                 </div>
               </div>
             </div>
             <div className="ph-action-row">
-            <div className="ph-segmented" role="radiogroup" aria-label="Action">
+            <div className="ph-segmented" role="radiogroup" aria-label={t('Action')}>
               {(['new', 'reply', 'quote'] as const).map((value) => (
                 <button
                   key={value}
@@ -672,7 +675,7 @@ export default function PostHelperView({
                     setPostError(null);
                   }}
                 >
-                  {value === 'new' ? 'New' : value === 'reply' ? 'Reply' : 'Quote'}
+                  {value === 'new' ? t('New') : value === 'reply' ? t('Reply') : t('Quote')}
                 </button>
               ))}
             </div>
@@ -681,13 +684,13 @@ export default function PostHelperView({
                 <input
                   type="text"
                   className={`ph-reply-input${targetLink.trim() && !targetTweetId ? ' ph-reply-input-invalid' : ''}`}
-                  placeholder="Post link (x.com/user/status/…)"
+                  placeholder={t('Post link (x.com/user/status/…)')}
                   value={targetLink}
                   onChange={(e) => setTargetLink(e.target.value)}
-                  aria-label={`Link of the post to ${isReply ? 'reply to' : 'quote'}`}
+                  aria-label={isReply ? t('Link of the post to reply to') : t('Link of the post to quote')}
                 />
                 {targetLink.trim() && !targetTweetId && (
-                  <span className="ph-reply-hint">That does not look like a post link.</span>
+                  <span className="ph-reply-hint">{t('That does not look like a post link.')}</span>
                 )}
               </div>
             )}
@@ -699,8 +702,8 @@ export default function PostHelperView({
               <div className="ph-section-title">
                 <span className="ph-badge"><Pen2 size={18} weight="Outline" /></span>
                 <div>
-                  <h3>Text</h3>
-                  <p>Drag the corner to narrow it and the posts move beside it</p>
+                  <h3>{t('Text')}</h3>
+                  <p>{t('Drag the corner to narrow it and the posts move beside it')}</p>
                 </div>
               </div>
               <div className="ph-draft-actions">
@@ -709,9 +712,9 @@ export default function PostHelperView({
                   className="ph-draft-btn ph-draft-btn-primary"
                   onClick={handleSaveDraft}
                   disabled={draftBusy}
-                  title={currentDraft ? 'Update this draft' : 'Save the text as a draft'}
+                  title={currentDraft ? t('Update this draft') : t('Save the text as a draft')}
                 >
-                  <Floppy size={14} /> {currentDraft ? 'Update draft' : 'Save draft'}
+                  <Floppy size={14} /> {currentDraft ? t('Update draft') : t('Save draft')}
                 </button>
                 <button
                   type="button"
@@ -719,7 +722,7 @@ export default function PostHelperView({
                   onClick={() => setDraftsOpen((open) => !open)}
                   aria-expanded={draftsOpen}
                 >
-                  Drafts{drafts.length > 0 ? ` (${drafts.length})` : ''}
+                  {t('Drafts')}{drafts.length > 0 ? ` (${drafts.length})` : ''}
                 </button>
               </div>
             </div>
@@ -727,18 +730,18 @@ export default function PostHelperView({
               <div className="ph-draft-status" role="status">
                 {currentDraft && (
                   <span>
-                    Draft: <strong>{currentDraft.title}</strong>
-                    {hasUnsavedText ? ' · unsaved changes' : ' · saved'}
+                    {t('Draft:')} <strong>{currentDraft.title}</strong>
+                    {hasUnsavedText ? ` · ${t('unsaved changes')}` : ` · ${t('saved')}`}
                   </span>
                 )}
                 {draftNote && <span className="ph-draft-note">{draftNote}</span>}
               </div>
             )}
             {draftsOpen && (
-              <div className="ph-drafts" role="region" aria-label="Drafts">
+              <div className="ph-drafts" role="region" aria-label={t('Drafts')}>
                 <div className="ph-drafts-head">
-                  <span>{drafts.length === 0 ? 'No drafts yet' : `${drafts.length} draft${drafts.length === 1 ? '' : 's'}`}</span>
-                  <button type="button" className="ph-draft-btn" onClick={handleNewDraft}>New text</button>
+                  <span>{drafts.length === 0 ? t('No drafts yet') : drafts.length === 1 ? t('1 draft') : t('{count} drafts', { count: drafts.length })}</span>
+                  <button type="button" className="ph-draft-btn" onClick={handleNewDraft}>{t('New text')}</button>
                 </div>
                 {drafts.map((draft) => {
                   const owner = draft.profileId ? profiles.find((p) => p.id === draft.profileId) : null;
@@ -755,8 +758,8 @@ export default function PostHelperView({
                         type="button"
                         className="ph-draft-delete"
                         onClick={() => handleDeleteDraft(draft)}
-                        title="Delete draft"
-                        aria-label={`Delete draft ${draft.title}`}
+                        title={t('Delete draft')}
+                        aria-label={t('Delete draft {title}', { title: draft.title })}
                       >
                         <Trash size={14} />
                       </button>
@@ -782,7 +785,7 @@ export default function PostHelperView({
                 addImageFiles(Array.from(e.dataTransfer.files));
               }}
             >
-            <div className="ph-toolbar" role="toolbar" aria-label="Text style">
+            <div className="ph-toolbar" role="toolbar" aria-label={t('Text style')}>
               {STYLE_BUTTONS.map(({ flag, label, title, divider }) => {
                 const pressed = flag !== 'clear' && activeStyles.has(flag);
                 return (
@@ -791,25 +794,43 @@ export default function PostHelperView({
                     <button
                       type="button"
                       className={`ph-toolbar-btn${pressed ? ' ph-toolbar-btn-active' : ''}`}
-                      title={title}
-                      aria-label={title}
+                      title={t(title)}
+                      aria-label={t(title)}
                       aria-pressed={flag === 'clear' ? undefined : pressed}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => handleStyle(flag)}
                     >
-                      {flag === 'clear' ? label : styleTyped(label, new Set([flag]))}
+                      {flag === 'clear' ? t(label) : styleTyped(label, new Set([flag]))}
                     </button>
                   </React.Fragment>
                 );
               })}
+              <span className="ph-toolbar-divider" aria-hidden="true" />
+              {(() => {
+                // Si ya está todo en mayúsculas pasa a minúsculas; en cualquier otro caso, a mayúsculas
+                const toLower = text.length > 0 && text === text.toUpperCase();
+                const title = toLower ? t('Convert all the text to lowercase') : t('Convert all the text to uppercase');
+                return (
+                  <button
+                    type="button"
+                    className="ph-toolbar-btn"
+                    title={title}
+                    aria-label={title}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => handleTextChange(toLower ? text.toLowerCase() : text.toUpperCase())}
+                  >
+                    {toLower ? 'aa' : 'AA'}
+                  </button>
+                );
+              })()}
               <span className="ph-toolbar-divider" aria-hidden="true" />
               {capabilities.postImages && (
                 <>
                   <button
                     type="button"
                     className="ph-toolbar-btn"
-                    title={`Attach images to the first post (up to ${MAX_IMAGES})`}
-                    aria-label="Attach image"
+                    title={t('Attach images to the first post (up to {max})', { max: MAX_IMAGES })}
+                    aria-label={t('Attach image')}
                     disabled={images.length >= MAX_IMAGES}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => fileInputRef.current?.click()}
@@ -830,11 +851,11 @@ export default function PostHelperView({
                   <span className="ph-toolbar-divider" aria-hidden="true" />
                 </>
               )}
-              <label className="ph-font-size" title="Editor font size (does not affect the posts)">
+              <label className="ph-font-size" title={t('Editor font size (does not affect the posts)')}>
                 <span aria-hidden="true">Aa</span>
                 <select
                   value={fontSize}
-                  aria-label="Editor font size"
+                  aria-label={t('Editor font size')}
                   onChange={(e) => {
                     const size = parseInt(e.target.value, 10);
                     setFontSize(size);
@@ -859,7 +880,7 @@ export default function PostHelperView({
                 e.preventDefault();
                 addImageFiles(files);
               }}
-              placeholder={`Write or paste your text. Use a line with ${separator.trim() || DEFAULT_SEPARATOR} to force a new post.`}
+              placeholder={t('Write or paste your text. Use a line with {separator} to force a new post.', { separator: separator.trim() || DEFAULT_SEPARATOR })}
               value={text}
               onChange={handleEditorChange}
               rows={8}
@@ -873,14 +894,14 @@ export default function PostHelperView({
                       type="button"
                       className="ph-image-remove"
                       onClick={() => removeImage(image.id)}
-                      aria-label={`Remove ${image.name}`}
-                      title="Remove"
+                      aria-label={t('Remove {name}', { name: image.name })}
+                      title={t('Remove')}
                     >
                       <X size={10} />
                     </button>
                   </div>
                 ))}
-                <span className="ph-images-hint">Attached to the first post</span>
+                <span className="ph-images-hint">{t('Attached to the first post')}</span>
               </div>
             )}
             </div>
@@ -888,12 +909,12 @@ export default function PostHelperView({
             <div className="ph-options">
               <div className="ph-option">
                 <span className="ph-option-label">
-                  Separator
+                  {t('Separator')}
                   <button
                     type="button"
                     className={`ph-help-btn${helpOpen === 'separator' ? ' ph-help-btn-on' : ''}`}
                     onClick={() => setHelpOpen((open) => (open === 'separator' ? null : 'separator'))}
-                    aria-label="What is the separator?"
+                    aria-label={t('What is the separator?')}
                     aria-expanded={helpOpen === 'separator'}
                   >
                     ?
@@ -902,7 +923,7 @@ export default function PostHelperView({
                 <input
                   type="text"
                   className="ph-option-input"
-                  aria-label="Separator"
+                  aria-label={t('Separator')}
                   value={separator}
                   onChange={(e) => {
                     setSeparator(e.target.value);
@@ -912,12 +933,12 @@ export default function PostHelperView({
               </div>
               <div className="ph-option">
                 <span className="ph-option-label">
-                  Marker
+                  {t('Marker')}
                   <button
                     type="button"
                     className={`ph-help-btn${helpOpen === 'marker' ? ' ph-help-btn-on' : ''}`}
                     onClick={() => setHelpOpen((open) => (open === 'marker' ? null : 'marker'))}
-                    aria-label="What is the marker?"
+                    aria-label={t('What is the marker?')}
                     aria-expanded={helpOpen === 'marker'}
                   >
                     ?
@@ -926,7 +947,7 @@ export default function PostHelperView({
                 <input
                   type="text"
                   className="ph-option-input"
-                  aria-label="Marker"
+                  aria-label={t('Marker')}
                   value={marker}
                   onChange={(e) => {
                     setMarker(e.target.value);
@@ -937,7 +958,7 @@ export default function PostHelperView({
                 />
               </div>
               <label>
-                Max length
+                {t('Max length')}
                 <input
                   type="number"
                   className="ph-option-input"
@@ -953,31 +974,27 @@ export default function PostHelperView({
                 type="button"
                 className="btn-secondary ph-preview-btn"
                 onClick={() => setShowPreview(true)}
-                title="Show the whole text in a larger view"
+                title={t('Show the whole text in a larger view')}
               >
                 <Eye size={14} weight="Outline" />
-                <span>Preview</span>
+                <span>{t('Preview')}</span>
               </button>
             </div>
             {helpOpen === 'separator' && (
               <p className="ph-help-text">
-                Where <strong>you</strong> want to cut. Write <code>{separator.trim() || DEFAULT_SEPARATOR}</code> on its own in the text
-                to force a new post at that point. It is not included in the posts.
+                {t('Where')} <strong>{t('you')}</strong> {t('want to cut. Write')} <code>{separator.trim() || DEFAULT_SEPARATOR}</code> {t('on its own in the text to force a new post at that point. It is not included in the posts.')}
               </p>
             )}
             {helpOpen === 'marker' && (
               <p className="ph-help-text">
-                Added by the tool to show that the text continues. By default it goes at the end of a post and at the start of the next
-                one (e.g. <code>{DEFAULT_MARKER}</code>). Write <code>end ... start</code> to use a different one on each side:{' '}
-                <code>&gt; ... &lt;</code> ends posts with <code>&gt;</code> and starts the next with <code>&lt;</code>. Typing just one
-                side of a pair completes it for you. Pairs that work this way:{' '}
+                {t('Added by the tool to show that the text continues. By default it goes at the end of a post and at the start of the next one (e.g.')} <code>{DEFAULT_MARKER}</code>). {t('Write')} <code>{t('end ... start')}</code> {t('to use a different one on each side:')}{' '}
+                <code>&gt; ... &lt;</code> {t('ends posts with')} <code>&gt;</code> {t('and starts the next with')} <code>&lt;</code>. {t('Typing just one side of a pair completes it for you. Pairs that work this way:')}{' '}
                 {MARKER_PAIRS.map(({ end, start }) => (
                   <React.Fragment key={end}>
                     <code>{`${end} ... ${start}`}</code>{' '}
                   </React.Fragment>
                 ))}
-                If it includes <code>{COUNTER_TOKEN}</code> it goes at the end of every post with
-                its number: 1/3, 2/3, 3/3. Leave it empty for none.
+                {t('If it includes')} <code>{COUNTER_TOKEN}</code> {t('it goes at the end of every post with its number: 1/3, 2/3, 3/3. Leave it empty for none.')}
               </p>
             )}
           </section>
@@ -988,8 +1005,8 @@ export default function PostHelperView({
               <div className="ph-section-title">
                 <span className="ph-badge"><UserCircle size={18} weight="Outline" /></span>
                 <div>
-                  <h3>Profile</h3>
-                  <p>Who is going to post</p>
+                  <h3>{t('Profile')}</h3>
+                  <p>{t('Who is going to post')}</p>
                 </div>
               </div>
             </div>
@@ -1006,8 +1023,8 @@ export default function PostHelperView({
               <div className="ph-section-title">
                 <span className="ph-badge"><ChatRoundDots size={18} weight="Outline" /></span>
                 <div>
-                  <h3>Posts</h3>
-                  <p>{selectedProfile ? `Posting as ${selectedProfile.name}` : 'Select a profile to post'}</p>
+                  <h3>{t('Posts')}</h3>
+                  <p>{selectedProfile ? t('Posting as {name}', { name: selectedProfile.name }) : t('Select a profile to post')}</p>
                 </div>
               </div>
               <div className="ph-section-actions">
@@ -1016,13 +1033,13 @@ export default function PostHelperView({
                     className="btn-primary ph-btn ph-btn-icon"
                     disabled={!selectedProfile || threadBusy}
                     onClick={handlePostThread}
-                    aria-label="Post thread"
+                    aria-label={t('Post thread')}
                     title={
                       threadBusy
-                        ? 'Building thread...'
+                        ? t('Building thread...')
                         : selectedProfile
-                          ? `Post thread: fill the X composer with all ${posts.length} posts in ${selectedProfile.name} (you press "Post all")`
-                          : 'Post thread (select a profile first)'
+                          ? t('Post thread: fill the X composer with all {count} posts in {name} (you press "Post all")', { count: posts.length, name: selectedProfile.name })
+                          : t('Post thread (select a profile first)')
                     }
                   >
                     <ThreadIcon size={16} />
@@ -1034,8 +1051,8 @@ export default function PostHelperView({
                     type="button"
                     className={`ph-chevron${postsHidden ? '' : ' ph-chevron-open'}`}
                     onClick={() => setPostsHidden((hidden) => !hidden)}
-                    title={postsHidden ? 'Show posts' : 'Hide posts'}
-                    aria-label={postsHidden ? 'Show posts' : 'Hide posts'}
+                    title={postsHidden ? t('Show posts') : t('Hide posts')}
+                    aria-label={postsHidden ? t('Show posts') : t('Hide posts')}
                     aria-expanded={!postsHidden}
                   >
                     <ChevronDown size={18} weight="Outline" />
@@ -1052,8 +1069,8 @@ export default function PostHelperView({
                       type="button"
                       className={`ph-chevron ph-chevron-error${errorExpanded ? ' ph-chevron-open' : ''}`}
                       onClick={() => setErrorExpanded((expanded) => !expanded)}
-                      title={errorExpanded ? 'Hide details' : 'Show details'}
-                      aria-label={errorExpanded ? 'Hide error details' : 'Show error details'}
+                      title={errorExpanded ? t('Hide details') : t('Show details')}
+                      aria-label={errorExpanded ? t('Hide error details') : t('Show error details')}
                       aria-expanded={errorExpanded}
                     >
                       <ChevronDown size={16} weight="Outline" />
@@ -1064,7 +1081,7 @@ export default function PostHelperView({
               </div>
             )}
             {postsHidden && posts.length > 0 ? null : posts.length === 0 ? (
-              <p className="ph-muted">Your posts will appear here.</p>
+              <p className="ph-muted">{t('Your posts will appear here.')}</p>
             ) : (
               <div className="ph-posts">
                 {posts.map((post, index) => {
@@ -1081,8 +1098,8 @@ export default function PostHelperView({
                           <button
                             className="btn-secondary ph-btn ph-btn-icon"
                             onClick={() => handleCopy(index)}
-                            aria-label="Copy"
-                            title={copiedIndex === index ? 'Copied!' : 'Copy'}
+                            aria-label={t('Copy')}
+                            title={copiedIndex === index ? t('Copied!') : t('Copy')}
                           >
                             {copiedIndex === index ? <CopySuccess size={16} weight="Outline" /> : <Copy size={16} weight="Outline" />}
                           </button>
@@ -1091,15 +1108,19 @@ export default function PostHelperView({
                               className="btn-primary ph-btn ph-btn-icon"
                               disabled={!selectedProfile || threadBusy || (hasTarget && !targetTweetId)}
                               onClick={() => handlePost(index)}
-                              aria-label={isReply ? 'Reply' : isQuote ? 'Quote' : 'Post'}
+                              aria-label={isReply ? t('Reply') : isQuote ? t('Quote') : t('Post')}
                               title={
                                 !selectedProfile
-                                  ? 'Select a profile first'
+                                  ? t('Select a profile first')
                                   : hasTarget
                                     ? targetTweetId
-                                      ? `${isReply ? 'Reply to' : 'Quote'} the post in ${selectedProfile.name}`
-                                      : `Paste the link of the post to ${isReply ? 'reply to' : 'quote'}`
-                                    : `Post: open composer in ${selectedProfile.name}`
+                                      ? isReply
+                                        ? t('Reply to the post in {name}', { name: selectedProfile.name })
+                                        : t('Quote the post in {name}', { name: selectedProfile.name })
+                                      : isReply
+                                        ? t('Paste the link of the post to reply to')
+                                        : t('Paste the link of the post to quote')
+                                    : t('Post: open composer in {name}', { name: selectedProfile.name })
                               }
                             >
                               {isReply ? <Reply size={16} weight="Outline" /> : isQuote ? <QuoteUp size={16} weight="Outline" /> : <Send size={16} weight="Outline" />}

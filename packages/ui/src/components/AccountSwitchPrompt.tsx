@@ -5,11 +5,13 @@
 
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import { useT } from '../i18n';
 import { getPlatformAPI } from '../platform';
 import logo from '../assets/logo.png';
 import './LoginScreen.css';
 
 export default function AccountSwitchPrompt() {
+  const t = useT();
   const { user, previousOwnerEmail, resolveOwnership, signOut } = useAuth();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -31,17 +33,17 @@ export default function AccountSwitchPrompt() {
   const handleBackup = () =>
     run(async () => {
       await getPlatformAPI().backup.export();
-      setMessage('Copia de seguridad guardada.');
+      setMessage(t('Backup saved.'));
     });
 
   return (
     <main className="login-screen">
       <div className="login-card">
         <img className="login-logo" src={logo} alt="RP Buddy" />
-        <h1 className="login-title">Otra cuenta en este dispositivo</h1>
+        <h1 className="login-title">{t('Another account on this device')}</h1>
         <p className="login-subtitle">
-          Los datos de este dispositivo pertenecen a <strong>{previousOwnerEmail || 'otra cuenta'}</strong> y acabas de
-          entrar como <strong>{user?.email}</strong>. ¿Qué quieres hacer con ellos?
+          {t('The data on this device belongs to')} <strong>{previousOwnerEmail || t('another account')}</strong>{' '}
+          {t('and you just signed in as')} <strong>{user?.email}</strong>. {t('What do you want to do with it?')}
         </p>
 
         <div className="login-options">
@@ -50,27 +52,25 @@ export default function AccountSwitchPrompt() {
             disabled={busy}
             onClick={() => run(() => resolveOwnership('clear'))}
           >
-            Empezar con los datos de esta cuenta
+            {t('Start with this account’s data')}
             <small>
-              Borra de este dispositivo los perfiles, carpetas, ajustes, contraseñas y correos actuales y descarga los
-              de tu cuenta. Lo que no esté en la nube de la otra cuenta (contraseñas y correos todavía no se
-              sincronizan) se perderá aquí.
+              {t('Deletes the current profiles, folders, settings, passwords and emails from this device and downloads those of your account. Anything that is not in the other account’s cloud (passwords and emails are not synced yet) will be lost here.')}
             </small>
           </button>
           <button className="login-option" disabled={busy} onClick={() => run(() => resolveOwnership('keep'))}>
-            Subir los datos de este dispositivo a esta cuenta
-            <small>Los perfiles y carpetas de la otra cuenta pasarán a la tuya y se mezclarán con lo que ya tengas.</small>
+            {t('Upload this device’s data to this account')}
+            <small>{t('The other account’s profiles and folders will move to yours and be merged with what you already have.')}</small>
           </button>
           <button className="login-option" disabled={busy} onClick={handleBackup}>
-            Guardar una copia de seguridad antes
-            <small>Exporta todo lo que hay ahora en este dispositivo. Recomendado antes de borrar.</small>
+            {t('Save a backup first')}
+            <small>{t('Exports everything currently on this device. Recommended before deleting.')}</small>
           </button>
         </div>
 
         {message && <p className="login-hint">{message}</p>}
         {error && <p className="login-error" role="alert">{error}</p>}
         <button className="login-link" disabled={busy} onClick={() => run(signOut)}>
-          Cerrar sesión
+          {t('Sign out')}
         </button>
       </div>
     </main>

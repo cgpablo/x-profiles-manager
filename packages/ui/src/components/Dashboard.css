@@ -115,7 +115,7 @@
    background: var(--bg-secondary);
    flex-shrink: 0;
    gap: 1rem;
-   height: 65px;
+   height: 49px;
  }
 
 .column-title {

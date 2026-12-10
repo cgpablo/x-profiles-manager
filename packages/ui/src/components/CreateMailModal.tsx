@@ -8,6 +8,7 @@ import { X } from 'reicon-react';
 import type { BrowserProfile } from '@xpm/core';
 import { useModalClose } from '../hooks/useModalClose';
 import './CreatePasswordModal.css';
+import { useT } from '../i18n';
 
 interface MailEntryBasic {
   id: string;
@@ -28,6 +29,7 @@ export default function CreateMailModal({
   onClose,
   onSaved,
 }: CreateMailModalProps) {
+  const t = useT();
   const modalRef = useModalClose({ onClose });
   const isEditing = !!editingEntry;
 
@@ -90,7 +92,7 @@ export default function CreateMailModal({
     <div className="modal-overlay">
       <div className="modal-content pm-modal" ref={modalRef}>
         <div className="modal-header">
-          <h2>{isEditing ? 'Edit Mail' : 'New Mail'}</h2>
+          <h2>{isEditing ? t('Edit Mail') : t('New Mail')}</h2>
           <button className="modal-close" onClick={onClose}>
             <X size={14} weight="Outline" />
           </button>
@@ -99,7 +101,7 @@ export default function CreateMailModal({
         <div className="modal-form pm-modal-form">
           {/* Email */}
           <div className="pm-field-group">
-            <label className="pm-field-label">Email</label>
+            <label className="pm-field-label">{t('Email')}</label>
             <input
               type="email"
               className="pm-input"
@@ -113,7 +115,7 @@ export default function CreateMailModal({
 
           {/* Linked profiles */}
           <div className="pm-field-group">
-            <label className="pm-field-label">Linked Profiles</label>
+            <label className="pm-field-label">{t('Linked Profiles')}</label>
 
             {selectedProfiles.length > 0 && (
               <div className="pm-profile-chips">
@@ -130,7 +132,7 @@ export default function CreateMailModal({
                       type="button"
                       className="btn-pm-chip-remove"
                       onClick={() => removeProfile(p.id)}
-                      aria-label={`Remove ${p.name}`}
+                      aria-label={t('Remove {name}', { name: p.name })}
                     >
                       <X size={14} weight="Outline" />
                     </button>
@@ -147,7 +149,7 @@ export default function CreateMailModal({
                 onChange={(e) => setProfileSearch(e.target.value)}
                 onClick={() => setDropdownOpen(true)}
                 onBlur={() => setTimeout(() => setDropdownOpen(false), 150)}
-                placeholder="Click to search and link profiles..."
+                placeholder={t('Click to search and link profiles...')}
                 disabled={loading}
               />
               {dropdownOpen && filteredProfiles.length > 0 && (
@@ -172,7 +174,7 @@ export default function CreateMailModal({
               )}
               {dropdownOpen && profileSearch.trim() && filteredProfiles.length === 0 && (
                 <div className="pm-profile-dropdown pm-profile-dropdown-empty">
-                  <span>No matches</span>
+                  <span>{t('No matches')}</span>
                 </div>
               )}
             </div>
@@ -186,7 +188,7 @@ export default function CreateMailModal({
               onClick={onClose}
               disabled={loading}
             >
-              Cancel
+              {t('Cancel')}
             </button>
             <button
               type="button"
@@ -194,7 +196,7 @@ export default function CreateMailModal({
               onClick={handleSave}
               disabled={loading || !canSave}
             >
-              {loading ? 'Saving...' : 'Save'}
+              {loading ? t('Saving...') : t('Save')}
             </button>
           </div>
         </div>

@@ -53,16 +53,6 @@
             android:src="@drawable/ic_panel" />
 
         <TextView
-            android:id="@+id/btnReload"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:background="?attr/selectableItemBackground"
-            android:gravity="center"
-            android:text="↻"
-            android:textColor="#E5E7EB"
-            android:textSize="18sp" />
-
-        <TextView
             android:id="@+id/btnMenu"
             android:layout_width="36dp"
             android:layout_height="36dp"
@@ -77,7 +67,7 @@
     <LinearLayout
         android:id="@+id/tabsBar"
         android:layout_width="match_parent"
-        android:layout_height="38dp"
+        android:layout_height="34dp"
         android:background="#0F1626"
         android:gravity="bottom"
         android:orientation="horizontal">
@@ -100,6 +90,71 @@
                 android:paddingTop="6dp"
                 android:paddingEnd="4dp" />
         </HorizontalScrollView>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/navBar"
+        android:layout_width="match_parent"
+        android:layout_height="46dp"
+        android:background="#0B1220"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="8dp">
+
+        <TextView
+            android:id="@+id/btnBack"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="?attr/selectableItemBackground"
+            android:contentDescription="Atrás"
+            android:gravity="center"
+            android:text="←"
+            android:textColor="#E5E7EB"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/btnForward"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="?attr/selectableItemBackground"
+            android:contentDescription="Adelante"
+            android:gravity="center"
+            android:text="→"
+            android:textColor="#E5E7EB"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/btnReload"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="?attr/selectableItemBackground"
+            android:contentDescription="Recargar"
+            android:gravity="center"
+            android:text="↻"
+            android:textColor="#E5E7EB"
+            android:textSize="18sp" />
+
+        <EditText
+            android:id="@+id/urlField"
+            android:layout_width="0dp"
+            android:layout_height="30dp"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:hint="Busca en X o escribe una dirección"
+            android:imeOptions="actionGo|flagNoExtractUi"
+            android:importantForAutofill="no"
+            android:inputType="textUri"
+            android:maxLines="1"
+            android:paddingStart="14dp"
+            android:paddingTop="0dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="0dp"
+            android:selectAllOnFocus="true"
+            android:singleLine="true"
+            android:textSize="13sp" />
     </LinearLayout>
 
     <View
@@ -148,7 +203,7 @@
                 <LinearLayout
                     android:id="@+id/popupHeader"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="48dp"
                     android:background="#EEEEEE"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
@@ -166,25 +221,27 @@
                     <TextView
                         android:id="@+id/btnUpdateExt"
                         android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:background="?attr/selectableItemBackground"
+                        android:layout_height="32dp"
+                        android:layout_marginEnd="8dp"
                         android:gravity="center"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
                         android:text="Actualizar"
                         android:textColor="#1D4ED8"
+                        android:textSize="13sp"
                         android:visibility="gone" />
 
                     <TextView
                         android:id="@+id/btnClosePopup"
                         android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:background="?attr/selectableItemBackground"
+                        android:layout_height="32dp"
+                        android:layout_marginEnd="10dp"
                         android:gravity="center"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
                         android:text="Cerrar"
-                        android:textColor="#1D4ED8" />
+                        android:textColor="#1D4ED8"
+                        android:textSize="13sp" />
                 </LinearLayout>
 
                 <org.mozilla.geckoview.GeckoView

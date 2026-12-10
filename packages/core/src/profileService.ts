@@ -1,7 +1,10 @@
 import { BrowserProfile } from './types';
-import { SharedProfileData, SyncedProfile } from './types/sync';
+import { SharedProfileData, SyncedNotification, SyncedProfile } from './types/sync';
 import { CoreDeps } from './ports';
 import { SettingsService } from './settingsService';
+
+/** Cada cuánto se renueva la hora de lectura de unas notificaciones que no han cambiado (limita lo que se sincroniza). */
+export const NOTIFICATIONS_RENEW_MS = 30 * 60 * 1000;
 
 export class ProfileService {
   constructor(private deps: CoreDeps, private settings: SettingsService) {}
@@ -239,6 +242,45 @@ export class ProfileService {
 
     this.saveAll([...byId.values()]);
     return { saved, removed: removedProfiles.map((p) => p.id) };
+  }
+
+  /**
+   * Anota las notificaciones pendientes de un perfil, tal como las ve este dispositivo. No escribe si nada cambia, salvo
+   * para renovar de vez en cuando la hora en que se vieron (es lo que dice a los demás dispositivos que el dato es fresco).
+   */
+  setNotifications(profileId: string, count: number, at: number): boolean {
+    const profiles = this.getAll();
+    const index = profiles.findIndex((p) => p.id === profileId);
+    if (index === -1) return false;
+    const current = profiles[index];
+    const clamped = Math.max(0, Math.min(9999, Math.floor(count)));
+    const changed = (current.notificationCount ?? 0) !== clamped;
+    const renew = current.notificationsAt === undefined || at - current.notificationsAt >= NOTIFICATIONS_RENEW_MS;
+    if (!changed && !renew) return false;
+    profiles[index] = { ...current, notificationCount: clamped, notificationsAt: at };
+    this.saveAll(profiles);
+    return true;
+  }
+
+  /** Aplica las notificaciones que vienen de otro dispositivo. Solo si son más recientes que lo que ya hay aquí. */
+  applyNotifications(upserts: SyncedNotification[], removeIds: string[]): void {
+    const byId = new Map(this.getAll().map((p) => [p.id, p]));
+    let touched = false;
+    for (const remote of upserts) {
+      const current = byId.get(remote.profileId);
+      if (!current || current.sharedFrom) continue;
+      if (current.notificationsAt !== undefined && current.notificationsAt > remote.observedAt) continue;
+      byId.set(current.id, { ...current, notificationCount: remote.count, notificationsAt: remote.observedAt });
+      touched = true;
+    }
+    for (const id of removeIds) {
+      const current = byId.get(id);
+      if (!current || current.notificationsAt === undefined) continue;
+      const { notificationCount: _count, notificationsAt: _at, ...rest } = current;
+      byId.set(id, rest);
+      touched = true;
+    }
+    if (touched) this.saveAll([...byId.values()]);
   }
 
   saveAll(profiles: BrowserProfile[]): void {

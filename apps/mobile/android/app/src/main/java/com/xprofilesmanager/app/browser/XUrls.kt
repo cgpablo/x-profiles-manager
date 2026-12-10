@@ -12,7 +12,12 @@ object XUrls {
     private val LOGGED_IN_PATHS = listOf("/home", "/notifications", "/messages", "/i/bookmarks", "/i/premium", "/compose/")
     private val HOME_LIKE_PATHS = listOf("/home", "/notifications", "/i/history", "/i/chat")
 
-    private fun isX(url: String) = url.contains("x.com") || url.contains("twitter.com")
+    fun isX(url: String) = url.contains("x.com") || url.contains("twitter.com")
+
+    private val TITLE_BADGE = Regex("^\\s*\\((\\d{1,4})\\+?\\)")
+
+    /** X pone las notificaciones pendientes al principio del título: `(3) Home / X`. */
+    fun badgeFromTitle(title: String): Int = TITLE_BADGE.find(title)?.groupValues?.get(1)?.toIntOrNull() ?: 0
 
     fun isLoggedIn(url: String) = isX(url) && LOGGED_IN_PATHS.any { url.contains(it) }
 

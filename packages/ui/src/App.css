@@ -52,7 +52,7 @@ body,
   width: 280px;
   min-width: 280px;
   flex-shrink: 0;
-  padding: 0.875rem 0.75rem 0.875rem 1rem;
+  padding: 0.625rem 0.75rem 0.625rem 1rem;
   display: flex;
   align-items: center;
   gap: 0.5rem;

@@ -20,7 +20,7 @@
 .ph-content .panel-header {
   padding-top: 1rem;
   /* Mismo alto que las demás vistas (32px del botón + padding + borde), para alinear con la barra lateral */
-  height: 65px;
+  height: 49px;
 }
 
 .ph-title {

@@ -2,13 +2,14 @@
  * Folders Component - Vista principal con sidebar y panel de perfiles (copia de Dashboard)
  */
 
+import { useT } from '../i18n';
 import React, { useContext, useState } from 'react';
 import { X } from 'reicon-react';
 import type { BrowserProfile, ProfileFolder } from '@xpm/core';
 import { usePlatformAPI } from '../hooks/usePlatformAPI';
 import Sidebar from './Sidebar';
 import ProfileLabelFilterButton from './ProfileLabelFilterButton';
-import { ProfileLabelFilterContext, hiddenFolderIds, isFolderVisible, isProfileShown } from '../profileLabels';
+import { ProfileLabelFilterContext, ROOT_SCOPE, hiddenFolderIds, isFolderVisible, isProfileShown } from '../profileLabels';
 import ProfilesPanel from './ProfilesPanel';
 import BrowserPreview from './BrowserPreview';
 import Tooltip from './Tooltip';
@@ -17,6 +18,7 @@ import CreateFolderModal from './CreateFolderModal';
 import EditFolderModal from './EditFolderModal';
 import DeleteConfirmModal from './DeleteProfileConfirmModal';
 import './FoldersView.css';
+import { SHARED_GROUP, inFolder } from '../folderGroups';
 
 interface FoldersProps {
   folders: ProfileFolder[];
@@ -47,7 +49,9 @@ interface FoldersProps {
   onGoToMailManager?: () => void;
 }
 
-export default function Folders({ folders, profiles, selectedFolderId, onSelectFolder, onProfilesChange, onFoldersChange, expandedFolders, onToggleFolder, expandedOthers, onToggleOthers, onGoToDashboard, onGoToSettings, onGoToFolders, activeStatuses = new Map(), searchQuery = '', onlyProfileId = null, showAddCard = true, onToggleAllFolders, showPasswordManager = false, showMailManager = false, showCharacterHub = false, showDashboard = true, showDirectory = false, onGoToCharacterHub, onGoToPasswordManager, onGoToMailManager }: FoldersProps) {  const platformAPI = usePlatformAPI();
+export default function Folders({ folders, profiles, selectedFolderId, onSelectFolder, onProfilesChange, onFoldersChange, expandedFolders, onToggleFolder, expandedOthers, onToggleOthers, onGoToDashboard, onGoToSettings, onGoToFolders, activeStatuses = new Map(), searchQuery = '', onlyProfileId = null, showAddCard = true, onToggleAllFolders, showPasswordManager = false, showMailManager = false, showCharacterHub = false, showDashboard = true, showDirectory = false, onGoToCharacterHub, onGoToPasswordManager, onGoToMailManager }: FoldersProps) {
+  const t = useT();
+  const platformAPI = usePlatformAPI();
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [createModalFolderId, setCreateModalFolderId] = useState<string | undefined>(undefined);
@@ -159,13 +163,13 @@ export default function Folders({ folders, profiles, selectedFolderId, onSelectF
   // Calculate profile count by folder
   const profileCountByFolder = new Map<string | undefined, number>();
   for (const profile of profiles) {
-    const folderId = profile.folderId;
+    const folderId = profile.folderId ?? (profile.sharedFrom ? SHARED_GROUP : undefined);
     profileCountByFolder.set(folderId, (profileCountByFolder.get(folderId) || 0) + 1);
   }
 
   // Check if selected folder has embedded or browser-active profiles
   const folderProfiles = selectedFolderId != null
-    ? profiles.filter(p => p.folderId === selectedFolderId || (selectedFolderId === 'ungrouped' && !p.folderId))
+    ? profiles.filter(p => inFolder(p, selectedFolderId))
     : [];
 
   const selectedFolderHasBrowserActive = folderProfiles.some(p => activeStatuses.get(p.id));
@@ -173,19 +177,21 @@ export default function Folders({ folders, profiles, selectedFolderId, onSelectF
   // Get the name of the selected folder
   const isSearchMode = !showAddCard;
   const selectedFolderName = (isSearchMode || selectedFolderId === '__search__')
-    ? 'SEARCH'
+    ? t('SEARCH')
     : selectedFolderId === null
-    ? 'ALL FOLDERS'
+    ? t('ALL FOLDERS')
     : selectedFolderId === '__online__'
-    ? 'ACTIVES'
+    ? t('ACTIVES')
     : selectedFolderId === '__starred__'
-    ? 'FAVORITES'
+    ? t('FAVORITES')
     : selectedFolderId === 'ungrouped'
-    ? 'FOLDERS / OTHERS'
-    : `FOLDERS / ${folders.find(f => f.id === selectedFolderId)?.name?.toUpperCase() || 'FOLDER'}`;
+    ? t('FOLDERS / OTHERS')
+    : selectedFolderId === SHARED_GROUP
+    ? t('FOLDERS / SHARED')
+    : t('FOLDERS / {name}', { name: folders.find(f => f.id === selectedFolderId)?.name?.toUpperCase() || t('FOLDER') });
 
   const handleOpenAllInBrowser = async (folderId: string) => {
-    const folderProfiles = profiles.filter(p => p.folderId === folderId || (folderId === 'ungrouped' && !p.folderId));
+    const folderProfiles = profiles.filter(p => inFolder(p, folderId));
     for (const profile of folderProfiles) {
       try {
         await platformAPI.launcher.launch(profile.id, 'https://x.com');
@@ -201,7 +207,7 @@ export default function Folders({ folders, profiles, selectedFolderId, onSelectF
       console.error('Invalid folderId for handleCloseAllInFolder:', folderId);
       return;
     }
-    const folderProfiles = profiles.filter(p => p.folderId === folderId || (folderId === 'ungrouped' && !p.folderId));
+    const folderProfiles = profiles.filter(p => inFolder(p, folderId));
     console.log(`Closing ${folderProfiles.length} profiles from folder ${folderId}`);
     for (const profile of folderProfiles) {
       if (activeStatuses.get(profile.id)) {
@@ -225,11 +231,13 @@ export default function Folders({ folders, profiles, selectedFolderId, onSelectF
   const cycleFolderSort = () => setSortOrderFolders(o => o === null ? 'asc' : o === 'asc' ? 'desc' : null);
 
   // Los perfiles con una etiqueta oculta no aparecen en la vista (el botón de la cabecera elige cuáles se muestran)
-  const { visibleLabels } = useContext(ProfileLabelFilterContext);
+  const { labelsFor } = useContext(ProfileLabelFilterContext);
+  const filterScope = selectedFolderId ?? ROOT_SCOPE;
+  const rootLabels = labelsFor(ROOT_SCOPE);
   // Una carpeta oculta esconde también los perfiles que contiene
-  const hiddenFolders = hiddenFolderIds(folders, visibleLabels);
-  const shownFolders = folders.filter((f) => isFolderVisible(f, visibleLabels));
-  const shownProfiles = profiles.filter((p) => isProfileShown(p, hiddenFolders, visibleLabels));
+  const hiddenFolders = hiddenFolderIds(folders, rootLabels);
+  const shownFolders = folders.filter((f) => isFolderVisible(f, rootLabels));
+  const shownProfiles = profiles.filter((p) => isProfileShown(p, hiddenFolders, labelsFor(filterScope)));
 
   const profilesToDisplay = isVirtualView
     ? [...shownProfiles].sort((a, b) =>
@@ -322,7 +330,7 @@ export default function Folders({ folders, profiles, selectedFolderId, onSelectF
                                <button
                                  className="panel-header-btn active"
                                  onClick={toggleSortOrder}
-                                 title={currentSortOrder === 'asc' ? 'A→Z (click for Z→A)' : 'Z→A (click for A→Z)'}
+                                 title={currentSortOrder === 'asc' ? t('A→Z (click for Z→A)') : t('Z→A (click for A→Z)')}
                                >
                                  {currentSortOrder === 'desc' ? 'Z↓' : 'A↓'}
                                </button>
@@ -333,18 +341,18 @@ export default function Folders({ folders, profiles, selectedFolderId, onSelectF
                                  onClick={cycleFolderSort}
                                  title={
                                    sortOrderFolders === null
-                                     ? 'Sort A→Z'
+                                     ? t('Sort A→Z')
                                      : sortOrderFolders === 'asc'
-                                     ? 'Sorted A→Z (click for Z→A)'
-                                     : 'Sorted Z→A (click to reset)'
+                                     ? t('Sorted A→Z (click for Z→A)')
+                                     : t('Sorted Z→A (click to reset)')
                                  }
                                >
                                  {sortOrderFolders === null ? 'AZ' : sortOrderFolders === 'asc' ? 'A↓' : 'Z↓'}
                                </button>
                              )}
-                           <ProfileLabelFilterButton profiles={profiles} />
+                           <ProfileLabelFilterButton profiles={selectedFolderId != null && isFolderView ? folderProfiles : profiles} scope={filterScope} />
                            {selectedFolderHasBrowserActive && selectedFolderId && (
-                             <Tooltip text="Close all" position="left">
+                             <Tooltip text={t('Close all')} position="left">
                                <button
                                  className="panel-header-btn"
                                  onClick={() => handleCloseAllInFolder(selectedFolderId as string)}
@@ -411,7 +419,7 @@ export default function Folders({ folders, profiles, selectedFolderId, onSelectF
 
       {profileToDelete && (
         <DeleteConfirmModal
-          title="Delete Profile"
+          title={t('Delete Profile')}
           itemName={profileToDelete.name}
           onConfirm={() => { handleDeleteProfile(profileToDelete.id); setProfileToDelete(null); }}
           onCancel={() => setProfileToDelete(null)}

@@ -7,6 +7,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { getPlatformAPI } from '../platform';
+import { useT } from '../i18n';
 import { X, Folder } from 'reicon-react';
 import type { BrowserProfile, ProfileLabel } from '@xpm/core';
 import { LABEL_FACE, PROFILE_LABELS } from '../profileLabels';
@@ -48,6 +49,7 @@ export default function ProfileModal({
   selectedFolderId,
   folders = [],
 }: ProfileModalProps) {
+  const t = useT();
   const isEdit = profile !== undefined;
   const platformAPI = usePlatformAPI();
   const caps = useCapabilities();
@@ -218,13 +220,13 @@ export default function ProfileModal({
     setLoading(true);
 
     if (!name.trim()) {
-      setError('Profile name is required');
+      setError(t('Profile name is required'));
       setLoading(false);
       return;
     }
 
     if (!xAccount.trim()) {
-      setError('X Account is required');
+      setError(t('X Account is required'));
       setLoading(false);
       return;
     }
@@ -320,7 +322,7 @@ export default function ProfileModal({
     <div className="modal-overlay">
       <div className="modal-content profile-modal" ref={modalRef}>
         <div className="modal-header">
-          <h2>{isEdit ? 'Edit Profile' : 'Create New Profile'}</h2>
+          <h2>{isEdit ? t('Edit Profile') : t('Create New Profile')}</h2>
           <button className="modal-close" onClick={onClose}><X size={14} weight="Outline" /></button>
         </div>
 
@@ -328,31 +330,31 @@ export default function ProfileModal({
           {/* Name + X Account + Label in the same row */}
           <div className="form-row">
             <div className="form-group">
-              <label>Profile Name *</label>
+              <label>{t('Profile Name *')}</label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g., Personal, Work, Brand A"
+                placeholder={t('e.g., Personal, Work, Brand A')}
                 disabled={loading}
                 autoFocus
               />
             </div>
 
             <div className="form-group">
-              <label>X Account *</label>
+              <label>{t('X Account *')}</label>
               <input
                 type="text"
                 value={xAccount}
                 onChange={(e) => setXAccount(e.target.value)}
-                placeholder="e.g., @yourhandle"
+                placeholder={t('e.g., @yourhandle')}
                 disabled={loading}
               />
             </div>
 
             <div className="form-group pl-field">
-              <label>Label</label>
-              <div className="pl-segmented" role="radiogroup" aria-label="Profile label">
+              <label>{t('Label')}</label>
+              <div className="pl-segmented" role="radiogroup" aria-label={t('Profile label')}>
                 {PROFILE_LABELS.map(({ id, name }) => (
                   <button
                     key={id}
@@ -363,7 +365,7 @@ export default function ProfileModal({
                     onClick={() => setLabel(id)}
                     disabled={loading}
                   >
-                    {LABEL_FACE[id]} {name}
+                    {LABEL_FACE[id]} {t(name)}
                   </button>
                 ))}
               </div>
@@ -371,7 +373,7 @@ export default function ProfileModal({
           </div>
 
           <div className="form-group">
-            <label>Color</label>
+            <label>{t('Color')}</label>
             <ColorPicker
               value={color}
               onChange={setColor}
@@ -382,11 +384,11 @@ export default function ProfileModal({
           {/* Image + Folder row */}
           <div className="form-row">
             <div className="form-group">
-              <label>Profile Image</label>
+              <label>{t('Profile Image')}</label>
               <div className="image-selector">
                 {imagePreviewUrl && (
                   <div className="image-preview">
-                    <img src={imagePreviewUrl} alt="Profile" />
+                    <img src={imagePreviewUrl} alt={t('Profile')} />
                   </div>
                 )}
                 <button
@@ -395,7 +397,7 @@ export default function ProfileModal({
                   onClick={handleSelectImage}
                   disabled={loading}
                 >
-                  {imagePath ? 'Change Image' : 'Select Image'}
+                  {imagePath ? t('Change Image') : t('Select Image')}
                 </button>
                 {imagePath && (
                   <button
@@ -404,7 +406,7 @@ export default function ProfileModal({
                     onClick={handleRemoveImage}
                     disabled={loading}
                   >
-                    Remove
+                    {t('Remove')}
                   </button>
                 )}
               </div>
@@ -412,7 +414,7 @@ export default function ProfileModal({
 
             {folders.length > 0 && (
               <div className="form-group">
-                <label>Folder (optional)</label>
+                <label>{t('Folder (optional)')}</label>
                 <div className="folder-dropdown-wrapper">
                   <button
                     type="button"
@@ -424,8 +426,8 @@ export default function ProfileModal({
                     <span className="folder-dropdown-icon"><Folder size={14} /></span>
                     <span className="folder-dropdown-label">
                       {folderId
-                        ? folders.find((f) => f.id === folderId)?.name ?? 'OTHERS'
-                        : 'OTHERS'}
+                        ? folders.find((f) => f.id === folderId)?.name ?? t('OTHERS')
+                        : t('OTHERS')}
                     </span>
                     <span className="folder-dropdown-chevron">▾</span>
                   </button>
@@ -440,7 +442,7 @@ export default function ProfileModal({
                         }}
                       >
                         <span className="folder-dropdown-icon"><Folder size={14} /></span>
-                        OTHERS
+                        {t('OTHERS')}
                       </button>
                       {folders.map((folder) => (
                         <button
@@ -466,7 +468,7 @@ export default function ProfileModal({
           {/* Directory path */}
           {caps.openDirectory && (
           <div className="form-group">
-            <label>Directory (optional)</label>
+            <label>{t('Directory (optional)')}</label>
             <div className="directory-input-row">
               <input
                 type="text"
@@ -488,7 +490,7 @@ export default function ProfileModal({
                   }
                 }}
               >
-                Browse
+                {t('Browse')}
               </button>
             </div>
           </div>
@@ -498,7 +500,7 @@ export default function ProfileModal({
           <div className="pm-field-row">
             {/* Password selector */}
             <div className="pm-field-group">
-              <label className="pm-field-label">Password (optional)</label>
+              <label className="pm-field-label">{t('Password (optional)')}</label>
               {selectedPassword ? (
                 <div className="pm-profile-chips">
                   <span className="pm-profile-chip">
@@ -507,7 +509,7 @@ export default function ProfileModal({
                       type="button"
                       className="btn-pm-chip-remove"
                       onClick={() => setSelectedPasswordId(null)}
-                      aria-label="Remove linked password"
+                      aria-label={t('Remove linked password')}
                     >
                       <X size={14} weight="Outline" />
                     </button>
@@ -522,7 +524,7 @@ export default function ProfileModal({
                     onChange={(e) => setPasswordSearch(e.target.value)}
                     onClick={() => setPasswordDropdownOpen(true)}
                     onBlur={() => setTimeout(() => setPasswordDropdownOpen(false), 150)}
-                    placeholder="Search password..."
+                    placeholder={t('Search password...')}
                     disabled={loading}
                   />
                   {passwordDropdownOpen && (
@@ -537,12 +539,12 @@ export default function ProfileModal({
                           setMailDropdownOpen(false);
                         }}
                       >
-                        + New
+                        {t('+ New')}
                       </button>
                       <div className="pm-profile-dropdown-divider" />
                       {filteredPasswords.length === 0 && (
                         <div className="pm-profile-dropdown-empty">
-                          <span>No matches</span>
+                          <span>{t('No matches')}</span>
                         </div>
                       )}
                       {filteredPasswords.slice(0, 8).map((pw) => (
@@ -567,7 +569,7 @@ export default function ProfileModal({
 
             {/* PIN selector — also links to a Password Manager entry, independently of Password */}
             <div className="pm-field-group">
-              <label className="pm-field-label">PIN (optional)</label>
+              <label className="pm-field-label">{t('PIN (optional)')}</label>
               {selectedPin ? (
                 <div className="pm-profile-chips">
                   <span className="pm-profile-chip">
@@ -576,7 +578,7 @@ export default function ProfileModal({
                       type="button"
                       className="btn-pm-chip-remove"
                       onClick={() => setSelectedPinPasswordId(null)}
-                      aria-label="Remove linked PIN"
+                      aria-label={t('Remove linked PIN')}
                     >
                       <X size={14} weight="Outline" />
                     </button>
@@ -591,7 +593,7 @@ export default function ProfileModal({
                     onChange={(e) => setPinSearch(e.target.value)}
                     onClick={() => setPinDropdownOpen(true)}
                     onBlur={() => setTimeout(() => setPinDropdownOpen(false), 150)}
-                    placeholder="Search password..."
+                    placeholder={t('Search password...')}
                     disabled={loading}
                   />
                   {pinDropdownOpen && (
@@ -606,12 +608,12 @@ export default function ProfileModal({
                           setMailDropdownOpen(false);
                         }}
                       >
-                        + New
+                        {t('+ New')}
                       </button>
                       <div className="pm-profile-dropdown-divider" />
                       {filteredPins.length === 0 && (
                         <div className="pm-profile-dropdown-empty">
-                          <span>No matches</span>
+                          <span>{t('No matches')}</span>
                         </div>
                       )}
                       {filteredPins.slice(0, 8).map((pw) => (
@@ -636,7 +638,7 @@ export default function ProfileModal({
 
             {/* Mail selector */}
             <div className="pm-field-group">
-              <label className="pm-field-label">Mail (optional)</label>
+              <label className="pm-field-label">{t('Mail (optional)')}</label>
               {selectedMail ? (
                 <div className="pm-profile-chips">
                   <span className="pm-profile-chip">
@@ -645,7 +647,7 @@ export default function ProfileModal({
                       type="button"
                       className="btn-pm-chip-remove"
                       onClick={() => setSelectedMailId(null)}
-                      aria-label="Remove linked mail"
+                      aria-label={t('Remove linked mail')}
                     >
                       <X size={14} weight="Outline" />
                     </button>
@@ -660,7 +662,7 @@ export default function ProfileModal({
                     onChange={(e) => setMailSearch(e.target.value)}
                     onClick={() => setMailDropdownOpen(true)}
                     onBlur={() => setTimeout(() => setMailDropdownOpen(false), 150)}
-                    placeholder="Search mail..."
+                    placeholder={t('Search mail...')}
                     disabled={loading}
                   />
                   {mailDropdownOpen && (
@@ -675,12 +677,12 @@ export default function ProfileModal({
                           setMailDropdownOpen(false);
                         }}
                       >
-                        + New
+                        {t('+ New')}
                       </button>
                       <div className="pm-profile-dropdown-divider" />
                       {filteredMails.length === 0 && (
                         <div className="pm-profile-dropdown-empty">
-                          <span>No matches</span>
+                          <span>{t('No matches')}</span>
                         </div>
                       )}
                       {filteredMails.slice(0, 8).map((m) => (
@@ -713,12 +715,12 @@ export default function ProfileModal({
               onClick={onClose}
               disabled={loading}
             >
-              Cancel
+              {t('Cancel')}
             </button>
             <button type="submit" className="btn-primary" disabled={loading}>
               {isEdit
-                ? (loading ? 'Updating...' : 'Update')
-                : (loading ? 'Creating...' : 'Create')}
+                ? (loading ? t('Updating...') : t('Update'))
+                : (loading ? t('Creating...') : t('Create'))}
             </button>
           </div>
         </form>

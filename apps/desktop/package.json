@@ -1,6 +1,6 @@
 {
   "name": "x-profiles-manager",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "description": "Local profile manager for multiple X (Twitter) accounts",
   "main": "dist/main/index.js",
   "homepage": "./",
@@ -49,7 +49,14 @@
       "icon": "assets/icon.icns",
       "category": "public.app-category.productivity"
     },
+    "extraResources": [
+      {
+        "from": "assets/icon.png",
+        "to": "icon.png"
+      }
+    ],
     "win": {
+      "icon": "assets/icon.png",
       "target": [
         "portable"
       ],

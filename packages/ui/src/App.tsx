@@ -5,7 +5,7 @@
 import AccountMenu from './components/AccountMenu';
 import UpdateBanner from './components/UpdateBanner';
 import { DATA_SYNCED_EVENT } from './auth/AuthContext';
-import React, { useEffect, useState, useRef, useMemo } from 'react';
+import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { getPlatformAPI } from './platform';
 import { Star, SearchNormal, X, Undo, Floppy, Check, Eye, ChevronDown } from 'reicon-react';
 import { getSidebarLinks } from '@xpm/core';
@@ -20,7 +20,9 @@ import Settings from './components/Settings';
 import CharacterHub from './components/CharacterHub';
 import PasswordManagerView from './components/PasswordManagerView';
 import MailManagerView from './components/MailManagerView';
+import SharedAccountsView from './components/SharedAccountsView';
 import PostHelperView from './components/PostHelperView';
+import { setLanguage, useT } from './i18n';
 import { NavigationContext, SidebarLayoutContext } from './navigation';
 import { DEFAULT_VISIBLE_LABELS, ProfileLabelFilterContext } from './profileLabels';
 import type { ProfileLabel } from '@xpm/core';
@@ -28,10 +30,12 @@ import { DEFAULT_SIDEBAR_ORDER, normalizeSidebarOrder, type SidebarItemId } from
 import Tooltip from './components/Tooltip';
 import { applyTheme } from './theme';
 import './App.css';
+import { SHARED_GROUP, UNFILED_GROUPS } from './folderGroups';
 
-type View = 'dashboard' | 'folders' | 'settings' | 'character-hub' | 'password-manager' | 'mail-manager' | 'post-helper';
+type View = 'dashboard' | 'folders' | 'settings' | 'character-hub' | 'password-manager' | 'mail-manager' | 'shared-accounts' | 'post-helper';
 
 function App() {
+  const t = useT();
   const platformAPI = usePlatformAPI();
   const [view, setView] = useState<View>('dashboard');
   const [profiles, setProfiles] = useState<BrowserProfile[]>([]);
@@ -131,21 +135,42 @@ function App() {
   const [showCharacterHub, setShowCharacterHub] = useState(false);
   const [showDashboard, setShowDashboard] = useState(true);
   const [showPostHelper, setShowPostHelper] = useState(true);
-  // Etiquetas de perfil que se muestran (los inactivos se ocultan por defecto); se recuerda entre sesiones
-  const [visibleLabels, setVisibleLabelsState] = useState<ReadonlySet<ProfileLabel>>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('visibleProfileLabels') ?? 'null');
-      if (Array.isArray(saved)) return new Set(saved.filter((l): l is ProfileLabel => l === 'active' || l === 'inactive'));
-    } catch {}
-    return new Set(DEFAULT_VISIBLE_LABELS);
-  });
-  const setVisibleLabels = (labels: ReadonlySet<ProfileLabel>) => {
-    localStorage.setItem('visibleProfileLabels', JSON.stringify([...labels]));
-    setVisibleLabelsState(labels);
+  const [showSharedAccounts, setShowSharedAccounts] = useState(true);
+  const [showExternalLinks, setShowExternalLinks] = useState(true);
+  const [externalLinksCollapsed, setExternalLinksCollapsed] = useState(() => localStorage.getItem('externalLinksCollapsed') === '1');
+  const toggleExternalLinksCollapsed = () => {
+    const next = !externalLinksCollapsed;
+    localStorage.setItem('externalLinksCollapsed', next ? '1' : '0');
+    setExternalLinksCollapsed(next);
   };
+  // Etiquetas de perfil que se muestran (los inactivos se ocultan por defecto); se recuerda entre sesiones
+  // El filtro es por carpeta: mapa carpeta -> etiquetas visibles
+  // Se guarda en los ajustes de la cuenta (platformPreferences.labelFilters) para que se sincronice entre dispositivos
+  const labelsSaveQueue = useRef<Promise<void>>(Promise.resolve());
+  const [labelsByScope, setLabelsByScope] = useState<Record<string, ProfileLabel[]>>({});
+  const labelSets = useMemo(
+    () => new Map(Object.entries(labelsByScope).map(([k, v]) => [k, new Set(v.filter((l): l is ProfileLabel => l === 'active' || l === 'inactive'))] as const)),
+    [labelsByScope]
+  );
+  const defaultLabelSet = useMemo<ReadonlySet<ProfileLabel>>(() => new Set(DEFAULT_VISIBLE_LABELS), []);
+  const labelsFor = useCallback((scope: string): ReadonlySet<ProfileLabel> => labelSets.get(scope) ?? defaultLabelSet, [labelSets, defaultLabelSet]);
+  const setLabelsFor = useCallback((scope: string, labels: ReadonlySet<ProfileLabel>) => {
+    setLabelsByScope((prev) => ({ ...prev, [scope]: [...labels] }));
+    labelsSaveQueue.current = labelsSaveQueue.current.then(async () => {
+      try {
+        const current = await platformAPI.settings.get();
+        const labelFilters = { ...current.platformPreferences?.labelFilters, [scope]: [...labels] };
+        await platformAPI.settings.update({ platformPreferences: { ...current.platformPreferences, labelFilters } });
+      } catch (error) {
+        console.error('Error saving label filter:', error);
+      }
+    });
+  }, [platformAPI]);
+  const labelFilter = useMemo(() => ({ labelsFor, setLabelsFor }), [labelsFor, setLabelsFor]);
   const [sidebarOrder, setSidebarOrder] = useState<SidebarItemId[]>(DEFAULT_SIDEBAR_ORDER);
   const [sidebarLinks, setSidebarLinks] = useState<SidebarLink[]>([]);
   const [showDirectory, setShowDirectory] = useState(false);
+  const [embeddedBrowser, setEmbeddedBrowser] = useState(false);
   // Track which folders have been auto-expanded to avoid repeatedly expanding after manual collapse
   const autoExpandedFoldersRef = useRef<Set<string>>(new Set());
 
@@ -247,13 +272,18 @@ function App() {
     try {
       const result = await platformAPI.settings.get();
       applyTheme(result.theme);
+      setLanguage(result.platformPreferences?.language);
+      setEmbeddedBrowser(result.browserMode === 'embedded');
       setShowPasswordManager(result.platformPreferences?.showPasswordManager ?? false);
       setShowMailManager(result.platformPreferences?.showMailManager ?? false);
       setShowCharacterHub(result.platformPreferences?.showCharacterHub ?? false);
       setShowPostHelper(result.platformPreferences?.showPostHelper ?? true);
+      setShowSharedAccounts(result.platformPreferences?.showSharedAccounts ?? true);
+      setShowExternalLinks(result.platformPreferences?.showExternalLinks ?? true);
+      setLabelsByScope(result.platformPreferences?.labelFilters ?? {});
       const links = getSidebarLinks(result.platformPreferences);
       setSidebarLinks(links);
-      setSidebarOrder(normalizeSidebarOrder(result.platformPreferences?.sidebarOrder, links.map((l) => l.id)));
+      setSidebarOrder(normalizeSidebarOrder(result.platformPreferences?.sidebarOrder));
       const dashboardVisible = result.platformPreferences?.showDashboard ?? true;
       setShowDashboard(dashboardVisible);
       setShowDirectory(result.platformPreferences?.developerMode && result.platformPreferences?.showDirectory ? true : false);
@@ -381,8 +411,9 @@ function App() {
         const fps = orderedProfiles.get(folder.id) || [];
         allProfileIds.push(...fps.map(p => p.id));
       }
-      const ungrouped = orderedProfiles.get('ungrouped') || [];
-      allProfileIds.push(...ungrouped.map(p => p.id));
+      for (const group of UNFILED_GROUPS) {
+        allProfileIds.push(...(orderedProfiles.get(group.id) || []).map(p => p.id));
+      }
       await platformAPI.profiles.saveOrder(allProfileIds);
       setHasPendingOrder(false);
       setOrderSavedMessage(true);
@@ -413,7 +444,8 @@ function App() {
   const profileCountByFolder = useMemo(() => {
     const map = new Map<string | undefined, number>();
     for (const p of profiles) {
-      map.set(p.folderId, (map.get(p.folderId) || 0) + 1);
+      const key = p.folderId ?? (p.sharedFrom ? SHARED_GROUP : undefined);
+      map.set(key, (map.get(key) || 0) + 1);
     }
     return map;
   }, [profiles]);
@@ -475,9 +507,9 @@ function App() {
   };
 
   return (
-    <NavigationContext.Provider value={{ goToPostHelper: () => setView('post-helper') }}>
-    <SidebarLayoutContext.Provider value={{ order: sidebarOrder, showPostHelper, links: sidebarLinks }}>
-    <ProfileLabelFilterContext.Provider value={{ visibleLabels, setVisibleLabels }}>
+    <NavigationContext.Provider value={{ goToPostHelper: () => setView('post-helper'), goToSharedAccounts: () => setView('shared-accounts') }}>
+    <SidebarLayoutContext.Provider value={{ order: sidebarOrder, showPostHelper, showSharedAccounts, showExternalLinks, externalLinksCollapsed, toggleExternalLinksCollapsed, links: sidebarLinks }}>
+    <ProfileLabelFilterContext.Provider value={labelFilter}>
      <div className={`app${narrow ? ' app-narrow' : ''}${!narrow && sidebarCollapsed ? ' sidebar-collapsed' : ''}${narrow && drawerOpen ? ' drawer-open' : ''}`}>
        {platformAPI.capabilities.browserView && <KeyboardDismissButton />}
        {narrow && drawerOpen && <div className="sidebar-backdrop" onClick={() => setDrawerOpen(false)} aria-hidden="true" />}
@@ -486,8 +518,8 @@ function App() {
            <button
              className="btn-toggle-sidebar"
              onClick={toggleSidebar}
-             title={sidebarHidden ? 'Show sidebar' : 'Hide sidebar'}
-             aria-label={sidebarHidden ? 'Show sidebar' : 'Hide sidebar'}
+             title={sidebarHidden ? t('Show sidebar') : t('Hide sidebar')}
+             aria-label={sidebarHidden ? t('Show sidebar') : t('Hide sidebar')}
            >
              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
                <rect x="3" y="4" width="18" height="16" rx="2" />
@@ -501,8 +533,8 @@ function App() {
                type="button"
                className={`nav-quick-toggle${quickOpen ? ' nav-quick-toggle-open' : ''}`}
                onClick={toggleQuick}
-               title={quickOpen ? 'Hide quick actions' : 'Show quick actions'}
-               aria-label={quickOpen ? 'Hide quick actions' : 'Show quick actions'}
+               title={quickOpen ? t('Hide quick actions') : t('Show quick actions')}
+               aria-label={quickOpen ? t('Hide quick actions') : t('Show quick actions')}
                aria-expanded={quickOpen}
              >
                <ChevronDown size={16} weight="Outline" />
@@ -515,20 +547,20 @@ function App() {
                 <button
                   className={`btn-show-active${activeProfilesCount > 0 ? ' has-active' : ''}`}
                   onClick={() => { setView('folders'); setSelectedFolderId('__online__'); setSearchActive(false); }}
-                  title={`Show ${activeProfilesCount} active profile(s)`}
+                  title={t('Show {count} active profile(s)', { count: activeProfilesCount })}
                 >
                   <span className="btn-show-active-dot" />
-                  Show actives
+                  {t('Show actives')}
                   <span className="btn-show-active-count">{activeProfilesCount}</span>
                 </button>
               )}
               <button
                 className="btn-show-starred"
                 onClick={() => { setView('folders'); setSelectedFolderId('__starred__'); setSearchActive(false); }}
-                title={starredProfilesCount > 0 ? `Show ${starredProfilesCount} favorite profile(s)` : 'No favorites yet'}
+                title={starredProfilesCount > 0 ? t('Show {count} favorite profile(s)', { count: starredProfilesCount }) : t('No favorites yet')}
               >
                  <span className="btn-show-starred-icon"><Star size={14} weight="Filled" /></span>
-                Show favorites
+                {t('Show favorites')}
                 {starredProfilesCount > 0 && (
                   <span className="btn-show-starred-count">{starredProfilesCount}</span>
                 )}
@@ -539,7 +571,7 @@ function App() {
                 ref={searchInputRef}
                 className="nav-search-input"
                 type="text"
-                placeholder="Search profiles..."
+                placeholder={t('Search profiles...')}
                 value={searchQuery}
                 onChange={handleSearchChange}
                  onFocus={(e) => {
@@ -576,7 +608,7 @@ function App() {
                                     setOnlyProfileId(null);
                     setSelectedFolderId(null);
                   }}
-                   title="Clear search"
+                   title={t('Clear search')}
                  >
                    <X size={12} />
                 </button>
@@ -588,7 +620,7 @@ function App() {
                   className="symbol-counter-btn"
                   onClick={handleDecrementSymbolCount}
                   disabled={symbolCount <= 1}
-                  title="Menos"
+                  title={t('Less')}
                 >
                   −
                 </button>
@@ -597,7 +629,7 @@ function App() {
                   className="symbol-counter-btn"
                   onClick={handleIncrementSymbolCount}
                   disabled={symbolCount >= 6}
-                  title="Más"
+                  title={t('More')}
                 >
                   +
                 </button>
@@ -606,45 +638,45 @@ function App() {
               <button
                 className={`btn-copy-symbol${symbolCopied ? ' copied' : ''}`}
                 onClick={handleCopySymbol}
-                title={`Copiar "${'—'.repeat(symbolCount)}" al portapapeles`}
+                title={t('Copy "{symbol}" to the clipboard', { symbol: '—'.repeat(symbolCount) })}
               >
                 {symbolCopied ? <Check size={14} /> : '—'}
               </button>
             </div>
+            {activeProfilesCount > 0 && (capabilities.browserView || embeddedBrowser) && (
+               <button
+                 className="btn-view-actives"
+                 onClick={handleViewActives}
+                 title={t('View {count} active profile(s) in the browser', { count: activeProfilesCount })}
+               >
+                  <><Eye size={14} /> {t('View actives')}</>
+               </button>
+             )}
             {activeProfilesCount > 0 && (
               <button
                 className="btn-close-all"
                 onClick={handleCloseAll}
-                title={`Close all ${activeProfilesCount} active profile(s)`}
+                title={t('Close all {count} active profile(s)', { count: activeProfilesCount })}
               >
-                <><X size={14} /> Close actives</>
+                <><X size={14} /> {t('Close actives')}</>
               </button>
             )}
          </div>
          {orderSavedMessage && (
-           <div className="nav-saved-banner">Order saved!</div>
+           <div className="nav-saved-banner">{t('Order saved!')}</div>
          )}
           {isBackingUp && (
             <div className="nav-backing-up-banner">
-              {backupOperation === 'export' ? '⏳ Exporting backup, this may take a while...' : '⏳ Importing backup, this may take a while...'}
+              {backupOperation === 'export' ? t('⏳ Exporting backup, this may take a while...') : t('⏳ Importing backup, this may take a while...')}
             </div>
           )}
          <div className="nav-actions">
-            {activeProfilesCount > 0 && capabilities.browserView && (
-               <button
-                 className="btn-view-actives"
-                 onClick={handleViewActives}
-                 title={`View ${activeProfilesCount} active profile(s) in the browser`}
-               >
-                  <><Eye size={14} /> View actives</>
-               </button>
-             )}
             {hasPendingOrder && (
-              <Tooltip text="Undo changes" position="bottom">
+              <Tooltip text={t('Undo changes')} position="bottom">
                 <button
                   className="btn-undo-order"
                   onClick={handleUndoOrder}
-                  title="Undo changes"
+                  title={t('Undo changes')}
                 >
                    <Undo size={14} />
                 </button>
@@ -654,7 +686,7 @@ function App() {
               <button
                 className="btn-save-order"
                 onClick={handleSaveOrder}
-                title="Save current order"
+                title={t('Save current order')}
               >
                  <Floppy size={16} />
               </button>
@@ -668,11 +700,11 @@ function App() {
       <main className="app-main">
         {error && (
           <div className="error-message">
-            <strong>Error:</strong> {error}
+            <strong>{t('Error:')}</strong> {error}
           </div>
         )}
         {loading ? (
-          <div className="loading">Loading...</div>
+          <div className="loading">{t('Loading...')}</div>
         ) : (
           <>
             {/* Dashboard stays mounted to preserve drag order — hidden when not active */}
@@ -857,6 +889,34 @@ function App() {
                      showDirectory={showDirectory}
                      onToggleAllFolders={handleToggleAllFolders}
                    />
+             </div>
+
+             {/* Shared accounts - kept mounted to avoid sidebar flicker */}
+             <div style={{ display: view === 'shared-accounts' ? 'flex' : 'none', flex: 1, overflow: 'hidden' }}>
+                  <SharedAccountsView
+                    folders={folders}
+                    profiles={profiles}
+                    selectedFolderId={selectedFolderId}
+                    onSelectFolder={setSelectedFolderId}
+                    expandedFolders={expandedFolders}
+                    onToggleFolder={handleToggleFolder}
+                    expandedOthers={expandedOthers}
+                    onToggleOthers={handleToggleOthers}
+                    onGoToDashboard={() => setView('dashboard')}
+                    onGoToSettings={() => setView('settings')}
+                    onGoToFolders={() => setView('folders')}
+                    onGoToCharacterHub={() => setView('character-hub')}
+                    onGoToPasswordManager={() => setView('password-manager')}
+                    onGoToMailManager={() => setView('mail-manager')}
+                    activeStatuses={activeStatuses}
+                    onFoldersChange={handleFoldersChange}
+                    showPasswordManager={showPasswordManager}
+                    showMailManager={showMailManager}
+                    showCharacterHub={showCharacterHub}
+                    showDashboard={showDashboard}
+                    showDirectory={showDirectory}
+                    onToggleAllFolders={handleToggleAllFolders}
+                  />
              </div>
 
              {/* Post Helper - kept mounted to keep the draft text and avoid sidebar flicker */}

@@ -1,0 +1,55 @@
+/* Mismas paletas que `packages/ui/src/theme.css` y `NativeTheme.kt` de Android. `data-theme` lo pone el proceso principal. */
+
+:root,
+:root[data-theme='dim'] {
+  color-scheme: dark;
+  --bg: #15202b;
+  --bar: #1e2732;
+  --tabsbg: #192430;
+  --surface: #28323d;
+  --hover: #323f4c;
+  --border: #38444d;
+  --text: #f7f9f9;
+  --muted: #8b98a5;
+  --primary: #3b82f6;
+  --row-active: rgba(59, 130, 246, 0.18);
+  --overlay: rgba(0, 0, 0, 0.45);
+  --success: #22c55e;
+  --fav-fill: #78350f;
+  --fav-stroke: #f59e0b;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #000000;
+  --bar: #111111;
+  --tabsbg: #0a0a0a;
+  --surface: #1f1f1f;
+  --hover: #2a2a2a;
+  --border: #2e2e2e;
+  --text: #f5f5f5;
+  --muted: #a3a3a3;
+  --primary: #3b82f6;
+  --row-active: rgba(59, 130, 246, 0.18);
+  --overlay: rgba(0, 0, 0, 0.6);
+  --fav-fill: #78350f;
+  --fav-stroke: #f59e0b;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f3f4f6;
+  --bar: #ffffff;
+  --tabsbg: #eceef1;
+  --surface: #e5e7eb;
+  --hover: #d9dde3;
+  --border: #d1d5db;
+  --text: #111827;
+  --muted: #4b5563;
+  --primary: #2563eb;
+  --row-active: rgba(37, 99, 235, 0.12);
+  --overlay: rgba(0, 0, 0, 0.35);
+  --success: #16a34a;
+  --fav-fill: #fef3c7;
+  --fav-stroke: #f59e0b;
+}

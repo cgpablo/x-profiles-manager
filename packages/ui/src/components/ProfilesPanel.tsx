@@ -2,11 +2,13 @@
  * ProfilesPanel Component - Panel principal mostrando perfiles
  */
 
+import { useT } from '../i18n';
 import React from 'react';
-import { FolderBookmark } from 'reicon-react';
+import { Folder, Pin, Share } from 'reicon-react';
 import type { BrowserProfile, ProfileFolder } from '@xpm/core';
 import ProfileTab from './ProfileTab';
 import EmptyProfileCard from './EmptyProfileCard';
+import { UNFILED_GROUPS, inUnfiledGroup, isUnfiledGroup } from '../folderGroups';
 import './ProfilesPanel.css';
 
 interface ProfilesPanelProps {
@@ -57,10 +59,12 @@ export default function ProfilesPanel({
   showAddCard = true,
   showDirectory = false,
 }: ProfilesPanelProps) {
+  const t = useT();
   // Group profiles by folder
   const profilesByFolder = new Map<string | undefined, BrowserProfile[]>();
   for (const profile of profiles) {
     const folderId = profile.folderId;
+    if (!folderId && profile.sharedFrom) continue;
     if (!profilesByFolder.has(folderId)) {
       profilesByFolder.set(folderId, []);
     }
@@ -68,6 +72,7 @@ export default function ProfilesPanel({
   }
 
   const unfolderredProfiles = profilesByFolder.get(undefined) || [];
+  const sharedProfiles = profiles.filter(p => inUnfiledGroup(p, 'shared'));
   const folderObjects = new Map(folders.map(f => [f.id, f]));
 
   // Get profiles to display based on selection
@@ -87,16 +92,16 @@ export default function ProfilesPanel({
         (p.xAccount && p.xAccount.toLowerCase().includes(q))
       );
     }
-    if (selectedFolderId === 'ungrouped') {
-      return unfolderredProfiles;
+    if (isUnfiledGroup(selectedFolderId)) {
+      return selectedFolderId === 'shared' ? sharedProfiles : unfolderredProfiles;
     }
-    if (selectedFolderId && selectedFolderId !== 'ungrouped') {
+    if (selectedFolderId) {
       return profilesByFolder.get(selectedFolderId) || [];
     }
     // Show all expanded folders + ungrouped (if expandedOthers is true)
     const allProfiles: BrowserProfile[] = [];
     if (expandedOthers) {
-      allProfiles.push(...unfolderredProfiles);
+      allProfiles.push(...unfolderredProfiles, ...sharedProfiles);
     }
     for (const folder of folders) {
       if (expandedFolders.has(folder.id)) {
@@ -108,14 +113,16 @@ export default function ProfilesPanel({
 
   const profilesToDisplay = getProfilesToDisplay();
   const title = selectedFolderId === '__online__'
-    ? 'Active Profiles'
+    ? t('Active Profiles')
     : selectedFolderId === '__search__'
-    ? 'Search'
+    ? t('Search')
     : selectedFolderId === 'ungrouped'
-    ? 'OTHERS'
+    ? t('OTHERS')
+    : selectedFolderId === 'shared'
+    ? t('SHARED')
     : selectedFolderId && folderObjects.has(selectedFolderId)
     ? folderObjects.get(selectedFolderId)!.name
-    : 'All Profiles';
+    : t('All Profiles');
 
   return (
     <div className="profiles-panel">
@@ -132,22 +139,22 @@ export default function ProfilesPanel({
             {/* Profiles Grid for specific folder */}
             {profilesToDisplay.length === 0 ? (
               <div className="empty-state">
-                <h3>No profiles</h3>
+                <h3>{t('No profiles')}</h3>
                 <p>
                   {selectedFolderId === '__online__'
-                    ? 'No active profiles at the moment'
+                    ? t('No active profiles at the moment')
                     : selectedFolderId === '__starred__'
-                    ? 'No favorite profiles yet'
+                    ? t('No favorite profiles yet')
                     : selectedFolderId === '__search__'
-                    ? 'No profiles match your search'
+                    ? t('No profiles match your search')
                     : selectedFolderId === 'ungrouped'
-                    ? 'Create a profile to get started'
-                    : 'This folder has no profiles yet'}
+                    ? t('Create a profile to get started')
+                    : t('This folder has no profiles yet')}
                 </p>
-                 {showAddCard && selectedFolderId !== '__online__' && selectedFolderId !== '__search__' && selectedFolderId !== '__starred__' && (
+                 {showAddCard && selectedFolderId !== '__online__' && selectedFolderId !== '__search__' && selectedFolderId !== '__starred__' && selectedFolderId !== 'shared' && (
                    <EmptyProfileCard 
                      onCreateProfile={() => {
-                       const folderIdToCreate = selectedFolderId && selectedFolderId !== 'ungrouped' ? selectedFolderId : undefined;
+                       const folderIdToCreate = selectedFolderId && !isUnfiledGroup(selectedFolderId) ? selectedFolderId : undefined;
                        onCreateProfile(folderIdToCreate);
                      }}
                    />
@@ -173,10 +180,10 @@ export default function ProfilesPanel({
                          showDirectory={showDirectory}
                        />
                  ))}
-                 {showAddCard && selectedFolderId !== '__online__' && selectedFolderId !== '__search__' && selectedFolderId !== '__starred__' && (
+                 {showAddCard && selectedFolderId !== '__online__' && selectedFolderId !== '__search__' && selectedFolderId !== '__starred__' && selectedFolderId !== 'shared' && (
                   <EmptyProfileCard 
                     onCreateProfile={() => {
-                      const folderIdToCreate = selectedFolderId && selectedFolderId !== 'ungrouped' ? selectedFolderId : undefined;
+                      const folderIdToCreate = selectedFolderId && !isUnfiledGroup(selectedFolderId) ? selectedFolderId : undefined;
                       onCreateProfile(folderIdToCreate);
                     }}
                   />
@@ -189,17 +196,19 @@ export default function ProfilesPanel({
         {/* When viewing "All" - show folder sections + OTHERS section */}
         {!selectedFolderId && (
           <>
-            {/* OTHERS section */}
-            {expandedOthers && unfolderredProfiles.length > 0 && (
-              <div className="folder-section">
+            {/* OTHERS and SHARED sections */}
+            {UNFILED_GROUPS.map((group) => {
+              const groupProfiles = group.id === 'shared' ? sharedProfiles : unfolderredProfiles;
+              return expandedOthers && groupProfiles.length > 0 && (
+              <div key={group.id} className="folder-section">
                 <div className="folder-section-header">
-                   <span className="folder-icon"><FolderBookmark size={14} weight="Outline" /></span>
-                  <span className="folder-name">OTHERS</span>
-                   <span className="profile-count">{unfolderredProfiles.length}</span>
-                  <div className="folder-section-color-strip" style={{ backgroundColor: '#6b7280' }} />
+                   <span className="folder-icon">{group.id === 'shared' ? <Share size={14} weight="Outline" /> : <Pin size={14} weight="Filled" />}</span>
+                  <span className="folder-name">{t(group.label)}</span>
+                   <span className="profile-count">{groupProfiles.length}</span>
+                  <div className="folder-section-color-strip" style={{ backgroundColor: group.color }} />
                 </div>
                 <div className="profiles-grid">
-                   {unfolderredProfiles.map((profile) => (
+                   {groupProfiles.map((profile) => (
                      <ProfileTab
                        key={profile.id}
                        profile={profile}
@@ -217,7 +226,7 @@ export default function ProfilesPanel({
                        showDirectory={showDirectory}
                       />
                    ))}
-                   {showAddCard && (
+                   {showAddCard && group.id !== 'shared' && (
                      <EmptyProfileCard 
                        onCreateProfile={() => {
                          onCreateProfile(undefined);
@@ -226,7 +235,8 @@ export default function ProfilesPanel({
                   )}
                 </div>
               </div>
-            )}
+              );
+            })}
 
             {/* Folder sections */}
             {folders.map((folder) => {
@@ -238,7 +248,7 @@ export default function ProfilesPanel({
               return (
                 <div key={folder.id} className="folder-section">
                   <div className="folder-section-header">
-                    <span className="folder-icon">{folder.icon}</span>
+                    <span className="folder-icon"><Folder size={14} weight="Outline" /></span>
                     <span className="folder-name">{folder.name}</span>
                      <span className="profile-count">{folderProfiles.length}</span>
                     <div className="folder-section-color-strip" style={{ backgroundColor: folder.color }} />
@@ -277,8 +287,8 @@ export default function ProfilesPanel({
             {/* Empty state when no folders are expanded */}
             {!expandedOthers && !Array.from(expandedFolders).some(id => profilesByFolder.get(id)?.length ?? 0 > 0) && (
               <div className="empty-state">
-                <h3>No profiles</h3>
-                <p>Expand folders or create a profile to get started</p>
+                <h3>{t('No profiles')}</h3>
+                <p>{t('Expand folders or create a profile to get started')}</p>
                 {showAddCard && (
                   <EmptyProfileCard 
                     onCreateProfile={() => {

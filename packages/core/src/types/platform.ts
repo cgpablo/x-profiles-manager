@@ -45,6 +45,10 @@ export interface PlatformCapabilities {
   postQuote: boolean;
   /** Se pueden adjuntar imágenes al primer post de Post Helper. */
   postImages: boolean;
+  /** Se puede guardar en la cuenta la configuración de Control Panel for Twitter (todas las plataformas). */
+  controlPanelConfig: boolean;
+  /** Desktop: hay un navegador integrado en la app (Chromium) que se puede elegir como motor. */
+  embeddedBrowser?: boolean;
 }
 
 /** Imagen adjunta de Post Helper: el contenido va en base64 para poder cruzar el IPC. */
@@ -125,11 +129,15 @@ export interface PlatformAPI {
     clearAllData: () => Promise<boolean>;
     selectFile: () => Promise<string>;
     selectDirectory: () => Promise<string>;
+    /** Desktop: abre la carpeta donde el navegador integrado guarda los datos de los perfiles. */
+    openEmbeddedDataDir?: () => Promise<boolean>;
   };
 
   dialog: {
     openFile: (options?: { filters?: Array<{ name: string; extensions: string[] }> }) => Promise<string[]>;
     fileToDataUrl: (filePath: string) => Promise<string>;
+    /** Guarda un texto como fichero donde elija el usuario. `false` si cancela. Si falta, la UI usa una descarga web. */
+    saveTextFile?: (fileName: string, text: string) => Promise<boolean>;
   };
 
   backup: {

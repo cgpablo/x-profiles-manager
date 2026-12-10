@@ -9,6 +9,7 @@
 
 import React, { useRef, useEffect, useState } from 'react';
 import './ColorPickerGradient.css';
+import { useT } from '../i18n';
 
 interface ColorPickerGradientProps {
   value: string;
@@ -21,6 +22,7 @@ export default function ColorPickerGradient({
   onConfirm,
   onCancel,
 }: ColorPickerGradientProps) {
+  const t = useT();
   const gradientCanvasRef = useRef<HTMLCanvasElement>(null);
   const hueSliderRef = useRef<HTMLInputElement>(null);
   const [selectedColor, setSelectedColor] = useState(value);
@@ -292,14 +294,14 @@ export default function ColorPickerGradient({
       {/* Actions */}
       <div className="gradient-actions">
         <button className="btn-cancel" onClick={onCancel}>
-          Cancel
+          {t('Cancel')}
         </button>
         <button
           className="btn-confirm"
           onClick={handleConfirm}
           disabled={!/^#[0-9A-F]{6}$/.test(hexInput)}
         >
-          Ok
+          {t('Ok')}
         </button>
       </div>
     </div>

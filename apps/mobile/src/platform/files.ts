@@ -70,6 +70,13 @@ export class MobileFiles {
     return readUri(path);
   }
 
+  /** "Guardar como…" para un texto (p. ej. un JSON). Devuelve `false` si cancela. */
+  async saveText(fileName: string, text: string): Promise<boolean> {
+    const uri = await writeCache(`exports/${fileName}`, new TextEncoder().encode(text));
+    const { saved } = await FileSaver.save({ uri, fileName, mimeType: 'application/json' });
+    return saved;
+  }
+
   /**
    * Guarda el backup donde el usuario elija con el cuadro "Guardar como…" de Android.
    * Devuelve `false` si cancela.

@@ -3,8 +3,8 @@
  */
 
 import React, { useState, useEffect, useRef, useContext, useMemo } from 'react';
-import { LABEL_FACE, PROFILE_LABELS, ProfileLabelFilterContext, folderLabelOf, isProfileVisible } from '../profileLabels';
-import { FolderBookmark, Folder, Pen, Trash } from 'reicon-react';
+import { LABEL_FACE, PROFILE_LABELS, ProfileLabelFilterContext, folderLabelOf, isProfileVisible, profileScope } from '../profileLabels';
+import { Pin, Share, Folder, Pen, Trash } from 'reicon-react';
 import type { BrowserProfile, ProfileFolder, ProfileLabel } from '@xpm/core';
 import { usePlatformAPI } from '../hooks/usePlatformAPI';
 import Sidebar from './Sidebar';
@@ -15,6 +15,8 @@ import CreateFolderModal from './CreateFolderModal';
 import EditFolderModal from './EditFolderModal';
 import DeleteConfirmModal from './DeleteProfileConfirmModal';
 import './Dashboard.css';
+import { useT } from '../i18n';
+import { SHARED_GROUP, UNFILED_GROUPS, inFolder, inUnfiledGroup, isUnfiledGroup } from '../folderGroups';
 
 interface DashboardProps {
   folders: ProfileFolder[];
@@ -44,12 +46,13 @@ interface DashboardProps {
 }
 
 export default function Dashboard({ folders, profiles: allProfiles, selectedFolderId, onSelectFolder, onProfilesChange, onFoldersChange, expandedFolders, onToggleFolder, expandedOthers, onToggleOthers, onGoToDashboard, onGoToSettings, onGoToFolders, onOrderChange, activeStatuses = new Map(), onToggleAllFolders, showPasswordManager = false, showMailManager = false, showCharacterHub = false, showDashboard = true, onGoToCharacterHub, onGoToPasswordManager, onGoToMailManager }: DashboardProps) {
+  const t = useT();
   const platformAPI = usePlatformAPI();
   // Los perfiles con una etiqueta oculta no aparecen (el filtro se elige en el botón de etiquetas de la vista de carpetas)
-  const { visibleLabels } = useContext(ProfileLabelFilterContext);
+  const { labelsFor } = useContext(ProfileLabelFilterContext);
   const profiles = useMemo(
-    () => allProfiles.filter((p) => isProfileVisible(p, visibleLabels)),
-    [allProfiles, visibleLabels]
+    () => allProfiles.filter((p) => isProfileVisible(p, labelsFor(profileScope(p)))),
+    [allProfiles, labelsFor]
   );
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedFolderForCreate, setSelectedFolderForCreate] = useState<string | undefined>(undefined);
@@ -118,13 +121,15 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
         ];
         profilesByFolder.set(folder.id, reordered);
       }
-      const existingUngrouped = orderedProfiles.get('ungrouped') || [];
-      const freshUngrouped = profiles.filter(p => !p.folderId);
-      const reorderedUngrouped = [
-        ...existingUngrouped.filter(p => freshUngrouped.some(fp => fp.id === p.id)).map(p => freshUngrouped.find(fp => fp.id === p.id)!),
-        ...freshUngrouped.filter(p => !existingUngrouped.some(ep => ep.id === p.id)),
-      ];
-      profilesByFolder.set('ungrouped', reorderedUngrouped);
+      for (const group of UNFILED_GROUPS) {
+        const existingGroup = orderedProfiles.get(group.id) || [];
+        const freshGroup = profiles.filter(p => inUnfiledGroup(p, group.id));
+        const reorderedGroup = [
+          ...existingGroup.filter(p => freshGroup.some(fp => fp.id === p.id)).map(p => freshGroup.find(fp => fp.id === p.id)!),
+          ...freshGroup.filter(p => !existingGroup.some(ep => ep.id === p.id)),
+        ];
+        profilesByFolder.set(group.id, reorderedGroup);
+      }
       setOrderedProfiles(profilesByFolder);
       prevProfileIdsRef.current = currentIds;
       prevFolderAssignmentRef.current = currentFolderAssignment;
@@ -248,7 +253,7 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
   const handleLaunchAll = async (folderId: string) => {
     const folderProfiles = orderedProfiles.get(folderId)?.length
       ? orderedProfiles.get(folderId)!
-      : profiles.filter(p => p.folderId === folderId);
+      : profiles.filter(p => inFolder(p, folderId));
     for (const profile of folderProfiles) {
       try {
         await platformAPI.launcher.launch(profile.id, 'https://x.com');
@@ -266,7 +271,7 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
      }
      const folderProfiles = orderedProfiles.get(folderId)?.length
        ? orderedProfiles.get(folderId)!
-       : profiles.filter(p => p.folderId === folderId || (folderId === 'ungrouped' && !p.folderId));
+       : profiles.filter(p => inFolder(p, folderId));
      for (const profile of folderProfiles) {
        if (activeStatuses.get(profile.id)) {
          try {
@@ -282,7 +287,7 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
   const handleOpenAllInBrowser = async (folderId: string) => {
     const folderProfiles = orderedProfiles.get(folderId)?.length
       ? orderedProfiles.get(folderId)!
-      : profiles.filter(p => p.folderId === folderId);
+      : profiles.filter(p => inFolder(p, folderId));
     for (const profile of folderProfiles) {
       try {
         await platformAPI.launcher.launch(profile.id, 'https://x.com');
@@ -403,19 +408,19 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
   // Calculate profile count by folder
   const profileCountByFolder = new Map<string | undefined, number>();
   for (const profile of profiles) {
-    const folderId = profile.folderId;
+    const folderId = profile.folderId ?? (profile.sharedFrom ? SHARED_GROUP : undefined);
     profileCountByFolder.set(folderId, (profileCountByFolder.get(folderId) || 0) + 1);
   }
 
   // Get profiles for selected folder — fall back to direct filtering if orderedProfiles not yet populated
   const selectedFolderProfiles = (() => {
     if (!selectedFolderId) return [];
-    if (selectedFolderId === 'ungrouped') {
-      const fromOrdered = orderedProfiles.get('ungrouped');
-      return fromOrdered?.length ? fromOrdered : profiles.filter(p => !p.folderId);
+    if (isUnfiledGroup(selectedFolderId)) {
+      const fromOrdered = orderedProfiles.get(selectedFolderId);
+      return fromOrdered?.length ? fromOrdered : profiles.filter(p => inUnfiledGroup(p, selectedFolderId));
     }
     const fromOrdered = orderedProfiles.get(selectedFolderId);
-    return fromOrdered?.length ? fromOrdered : profiles.filter(p => p.folderId === selectedFolderId);
+    return fromOrdered?.length ? fromOrdered : profiles.filter(p => inFolder(p, selectedFolderId));
   })();
 
   return (
@@ -470,25 +475,25 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
                className={`tab-button ${activeTab === 'folders' ? 'active' : ''}`}
                onClick={() => setActiveTab('folders')}
              >
-               Folders
+               {t('Folders')}
              </button>
              <button
                className={`tab-button ${activeTab === 'profiles' ? 'active' : ''}`}
                onClick={() => setActiveTab('profiles')}
              >
-               Profiles
+               {t('Profiles')}
              </button>
            </div>
 
             {/* Left Column - Folders */}
             <div className={`folders-column ${activeTab === 'folders' ? 'active' : ''}`}>
               <div className="column-header">
-                <p className="column-title">Folders <span className="profile-count">{folders.length}</span></p>
-                <Tooltip text="Create new folder" position="left">
+                <p className="column-title">{t('Folders')} <span className="profile-count">{folders.length}</span></p>
+                <Tooltip text={t('Create new folder')} position="left">
                  <button
                    className="btn-add-new"
                    onClick={() => setShowCreateFolderModal(true)}
-                   aria-label="Create new folder"
+                   aria-label={t('Create new folder')}
                  >
                    +
                  </button>
@@ -497,7 +502,7 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
 
              {folders.length === 0 ? (
                <div className="empty-state">
-                 <p>No folders yet. Create one to organize your profiles.</p>
+                 <p>{t('No folders yet. Create one to organize your profiles.')}</p>
                </div>
              ) : (
                <div className="folders-list">
@@ -509,12 +514,29 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
                     >
                        <div className="folder-card-header">
                          <div className="folder-info">
-                            <span className="folder-icon"><FolderBookmark size={14} weight="Outline" /></span>
-                           <h4>OTHERS</h4>
+                            <span className="folder-icon"><Pin size={14} weight="Filled" /></span>
+                           <h4>{t('OTHERS')}</h4>
                            <span className="profile-count">{profileCountByFolder.get(undefined) || 0}</span>
                          </div>
                        </div>
                       <div className="folder-color" style={{ backgroundColor: '#6b7280' }}></div>
+                    </div>
+                  )}
+
+                  {/* SHARED Card */}
+                  {(profileCountByFolder.get(SHARED_GROUP) || 0) > 0 && (
+                    <div
+                      className={`folder-card others-card ${selectedFolderId === SHARED_GROUP ? 'selected' : ''}`}
+                      onClick={() => onSelectFolder(SHARED_GROUP)}
+                    >
+                      <div className="folder-card-header">
+                        <div className="folder-info">
+                          <span className="folder-icon"><Share size={14} weight="Outline" /></span>
+                          <h4>{t('SHARED')}</h4>
+                          <span className="profile-count">{profileCountByFolder.get(SHARED_GROUP) || 0}</span>
+                        </div>
+                      </div>
+                      <div className="folder-color" style={{ backgroundColor: '#8b5cf6' }}></div>
                     </div>
                   )}
 
@@ -538,13 +560,13 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
                       >
                        <div className="folder-card-header">
                           <div className="folder-info">
-                             <span className="folder-drag-handle" title="Drag to reorder" aria-hidden="true">⠿</span>
+                             <span className="folder-drag-handle" title={t('Drag to reorder')} aria-hidden="true">⠿</span>
                              <span className="folder-icon"><Folder size={14} weight="Outline" /></span>
                             <h4>{folder.name}</h4>
                             <span className="profile-count">{profileCountByFolder.get(folder.id) || 0}</span>
                           </div>
                             <div className="folder-actions">
-                              <div className="label-switch" role="radiogroup" aria-label={`Label of ${folder.name}`}>
+                              <div className="label-switch" role="radiogroup" aria-label={t('Label of {name}', { name: folder.name })}>
                                 {PROFILE_LABELS.map(({ id, name }) => {
                                   const selected = folderLabelOf(folder) === id;
                                   return (
@@ -554,7 +576,7 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
                                       role="radio"
                                       aria-checked={selected}
                                       className={`label-badge label-badge-${id}${selected ? '' : ' label-badge-off'}`}
-                                      title={selected ? `${name} folder` : `Set as ${name.toLowerCase()}`}
+                                      title={selected ? t('{name} folder', { name: t(name) }) : t('Set as {name}', { name: t(name).toLowerCase() })}
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         if (!selected) void handleChangeFolderLabel(folder.id, id);
@@ -568,14 +590,14 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
                               <button
                                 className="action-btn edit-btn"
                                 onClick={() => setEditingFolder(folder)}
-                                title="Edit"
+                                title={t('Edit')}
                               >
                                 <Pen size={14} weight="Outline" />
                               </button>
                               <button
                                 className="action-btn delete-btn"
                                 onClick={() => setFolderToDelete(folder)}
-                                title="Delete"
+                                title={t('Delete')}
                               >
                                <Trash size={14} weight="Outline" />
                              </button>
@@ -598,15 +620,15 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
               <div className="column-header">
                 <p className="column-title">
                   {selectedFolderId ? (
-                    <>Profiles <span className="profile-count">{selectedFolderProfiles.length}</span></>
-                  ) : 'No folder selected'}
+                    <>{t('Profiles')} <span className="profile-count">{selectedFolderProfiles.length}</span></>
+                  ) : t('No folder selected')}
                 </p>
                {selectedFolderId && (
-                 <Tooltip text="Create new profile" position="left">
+                 <Tooltip text={t('Create new profile')} position="left">
                    <button
                      className="btn-add-new"
                      onClick={() => setShowCreateModal(true)}
-                     aria-label="Create new profile"
+                     aria-label={t('Create new profile')}
                    >
                      +
                    </button>
@@ -616,14 +638,16 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
 
              {!selectedFolderId ? (
                <div className="empty-state">
-                 <p>No folder selected</p>
+                 <p>{t('No folder selected')}</p>
                </div>
              ) : selectedFolderProfiles.length === 0 ? (
                <div className="empty-state">
                  <p>
-                   {selectedFolderId === 'ungrouped'
-                     ? 'No ungrouped profiles yet.'
-                     : `No profiles in this folder.`}
+                   {selectedFolderId === SHARED_GROUP
+                     ? t('Nobody has shared a profile with you yet.')
+                     : selectedFolderId === 'ungrouped'
+                     ? t('No ungrouped profiles yet.')
+                     : t('No profiles in this folder.')}
                  </p>
                </div>
               ) : (
@@ -714,7 +738,7 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
 
       {profileToDelete && (
         <DeleteConfirmModal
-          title="Delete Profile"
+          title={t('Delete Profile')}
           itemName={profileToDelete.name}
           onConfirm={() => { handleDeleteProfile(profileToDelete.id); setProfileToDelete(null); }}
           onCancel={() => setProfileToDelete(null)}
@@ -722,7 +746,7 @@ export default function Dashboard({ folders, profiles: allProfiles, selectedFold
       )}
       {folderToDelete && (
         <DeleteConfirmModal
-          title="Delete Folder"
+          title={t('Delete Folder')}
           itemName={folderToDelete.name}
           onConfirm={() => { handleDeleteFolder(folderToDelete.id); setFolderToDelete(null); }}
           onCancel={() => setFolderToDelete(null)}

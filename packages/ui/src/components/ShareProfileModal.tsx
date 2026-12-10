@@ -17,6 +17,7 @@ import type { OutgoingShare, Recipient, ShareCandidate, ShareDuration } from '@x
 import { X } from 'reicon-react';
 import type { BrowserProfile } from '@xpm/core';
 import { SHARES_CHANGED_EVENT, useAuth } from '../auth/AuthContext';
+import { useT } from '../i18n';
 import { getPlatformAPI } from '../platform';
 import { durationOf, expiryLabel } from '../sharing/format';
 import './CreateProfileModal.css';
@@ -29,6 +30,7 @@ interface Props {
 }
 
 export default function ShareProfileModal({ profile, onClose }: Props) {
+  const t = useT();
   const { user, encryption, getDek, syncNow } = useAuth();
   const [email, setEmail] = useState('');
   const [recipient, setRecipient] = useState<Recipient | null>(null);
@@ -97,13 +99,13 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
   const hasSecrets = contents.passwords.length > 0 || contents.mails.length > 0;
   const needsUnlock = hasSecrets && encryption.state !== 'unlocked';
   const lines = useMemo(() => {
-    const items = ['the profile (name, picture, X account, character info)'];
+    const items = [t('the profile (name, picture, X account, character info)')];
     const logins = contents.passwords.length - (contents.pin ? 1 : 0);
-    if (logins > 0) items.push(`${logins} password${logins === 1 ? '' : 's'}`);
-    if (contents.pin) items.push('the recovery PIN');
-    if (contents.mails.length > 0) items.push(`${contents.mails.length} email${contents.mails.length === 1 ? '' : 's'}`);
+    if (logins > 0) items.push(logins === 1 ? t('1 password') : t('{count} passwords', { count: logins }));
+    if (contents.pin) items.push(t('the recovery PIN'));
+    if (contents.mails.length > 0) items.push(contents.mails.length === 1 ? t('1 email') : t('{count} emails', { count: contents.mails.length }));
     return items.join(', ');
-  }, [contents]);
+  }, [contents, t]);
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -127,7 +129,7 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
     run(async () => {
       if (!user || !recipient) return;
       const dek = getDek() ?? (hasSecrets ? null : new Uint8Array(32));
-      if (!dek) throw new Error('Unlock encrypted sync in Settings to share passwords.');
+      if (!dek) throw new Error(t('Unlock encrypted sync in Settings to share passwords.'));
       // Lo que se comparte tiene que estar ya en la nube: se pone al día antes
       await syncNow();
       await shareProfile({
@@ -139,7 +141,7 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
         passwordIds: contents.passwords,
         mailIds: contents.mails,
       });
-      setNotice(`Shared with ${recipient.displayName || email}. They will see it as soon as they accept it.`);
+      setNotice(t('Shared with {name}. They will see it as soon as they accept it.', { name: recipient.displayName || email }));
       setRecipient(null);
       setEmail('');
       await loadShares();
@@ -174,35 +176,33 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
     >
       <div className="modal-content profile-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
         <div className="modal-header">
-          <h2>Share “{profile.name}”</h2>
-          <button className="modal-close" onClick={onClose} disabled={busy} aria-label="Close"><X size={14} weight="Outline" /></button>
+          <h2>{t('Share “{name}”', { name: profile.name })}</h2>
+          <button className="modal-close" onClick={onClose} disabled={busy} aria-label={t('Close')}><X size={14} weight="Outline" /></button>
         </div>
         <div className="modal-form">
           <p>
-            The other person can open this profile and log in to it, but cannot edit it. Only you can change or stop
-            sharing. Make sure you trust them: anyone who can log in can also see the credentials.
+            {t('The other person can open this profile and log in to it, but cannot edit it. Only you can change or stop sharing. Make sure you trust them: anyone who can log in can also see the credentials.')}
           </p>
           <div className="share-contents">
-            <strong>Shared:</strong> {lines}. <strong>Not shared:</strong> your folder structure and drafts.
+            <strong>{t('Shared:')}</strong> {lines}. <strong>{t('Not shared:')}</strong> {t('your folder structure and drafts.')}
           </div>
 
           {needsUnlock && (
             <p className="share-error" role="alert">
-              This profile has passwords or emails. Enable or unlock encrypted sync in Settings first, so they can be
-              shared securely.
+              {t('This profile has passwords or emails. Enable or unlock encrypted sync in Settings first, so they can be shared securely.')}
             </p>
           )}
 
           {!needsUnlock && (
             <>
               <div className="pm-field-group" style={{ marginBottom: '0.75rem' }}>
-                <label className="pm-field-label">Share with</label>
+                <label className="pm-field-label">{t('Share with')}</label>
                 <div className="share-inline">
                   <div className="pm-profile-search-wrapper" style={{ flex: 1 }}>
                     <input
                       className="pm-input"
                       type="text"
-                      placeholder="Search by name or email…"
+                      placeholder={t('Search by name or email…')}
                       value={email}
                       onChange={(e) => {
                         setEmail(e.target.value);
@@ -220,8 +220,8 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
                         <div className="pm-profile-dropdown-empty">
                           <span>
                             {candidates.length === 0
-                              ? 'Nobody else is available yet. They need to sign in to RP Buddy and enable encrypted sync first.'
-                              : 'Everyone available already has this profile.'}
+                              ? t('Nobody else is available yet. They need to sign in to RP Buddy and enable encrypted sync first.')
+                              : t('Everyone available already has this profile.')}
                           </span>
                         </div>
                       </div>
@@ -238,7 +238,7 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
                     )}
                   </div>
                   <button className="share-btn" onClick={handleLookup} disabled={busy || !email.trim()}>
-                    Find
+                    {t('Find')}
                   </button>
                 </div>
               </div>
@@ -246,21 +246,21 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
               {recipient && (
                 <>
                   <div className="share-contents">
-                    <strong>{recipient.displayName || email}</strong> found. Safety code:{' '}
+                    <strong>{recipient.displayName || email}</strong> {t('found. Safety code:')}{' '}
                     <span className="share-code">{recipient.safetyCode}</span>
                     <br />
-                    Ask them to confirm this code (they can see it in their RP Buddy) to be sure it is really them.
+                    {t('Ask them to confirm this code (they can see it in their RP Buddy) to be sure it is really them.')}
                   </div>
                   <div className="setting-item" style={{ marginBottom: '0.75rem' }}>
-                    <label>For how long?</label>
+                    <label>{t('For how long?')}</label>
                     <select className="share-select" value={duration} onChange={(e) => setDuration(e.target.value as ShareDuration)}>
                       {SHARE_DURATIONS.map((d) => (
-                        <option key={d.value} value={d.value}>{d.label}</option>
+                        <option key={d.value} value={d.value}>{t(d.label)}</option>
                       ))}
                     </select>
                   </div>
                   <button className="btn-primary" onClick={handleShare} disabled={busy}>
-                    {busy ? 'Sharing…' : 'Share profile'}
+                    {busy ? t('Sharing…') : t('Share profile')}
                   </button>
                 </>
               )}
@@ -270,9 +270,9 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
           {notice && <p className="share-ok" role="status">{notice}</p>}
           {error && <p className="share-error" role="alert">{error}</p>}
 
-          <h3 style={{ margin: '1.25rem 0 0.25rem', fontSize: '0.95rem' }}>Currently shared with</h3>
+          <h3 style={{ margin: '1.25rem 0 0.25rem', fontSize: '0.95rem' }}>{t('Currently shared with')}</h3>
           {shares.length === 0 ? (
-            <p className="share-empty">Nobody yet.</p>
+            <p className="share-empty">{t('Nobody yet.')}</p>
           ) : (
             <div className="share-list">
               {shares.map((share) => (
@@ -280,7 +280,7 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
                   <div className="share-row-info">
                     <span className="share-row-title">{share.recipientName || share.recipientEmail}</span>
                     <span className="share-row-meta">
-                      {share.recipientEmail} · {share.status === 'pending' ? 'waiting for them to accept' : 'accepted'} ·{' '}
+                      {share.recipientEmail} · {share.status === 'pending' ? t('waiting for them to accept') : t('accepted')} ·{' '}
                       {expiryLabel(share.expiresAt)}
                     </span>
                   </div>
@@ -295,10 +295,10 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
                           await loadShares();
                         })
                       }
-                      aria-label="Change how long it is shared"
+                      aria-label={t('Change how long it is shared')}
                     >
                       {SHARE_DURATIONS.map((d) => (
-                        <option key={d.value} value={d.value}>{d.label}</option>
+                        <option key={d.value} value={d.value}>{t(d.label)}</option>
                       ))}
                     </select>
                     <button
@@ -306,13 +306,13 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
                       disabled={busy}
                       onClick={() =>
                         run(async () => {
-                          if (!window.confirm(`Stop sharing with ${share.recipientName || share.recipientEmail}? They lose access immediately.`)) return;
+                          if (!window.confirm(t('Stop sharing with {name}? They lose access immediately.', { name: share.recipientName || share.recipientEmail }))) return;
                           await revokeShare(share.id);
                           await loadShares();
                         })
                       }
                     >
-                      Stop sharing
+                      {t('Stop sharing')}
                     </button>
                   </div>
                 </div>
@@ -321,7 +321,7 @@ export default function ShareProfileModal({ profile, onClose }: Props) {
           )}
           {shares.length > 0 && (
             <p className="encryption-hint">
-              Stopping removes their access to the profile. If they already saw a password, change it on X to be sure.
+              {t('Stopping removes their access to the profile. If they already saw a password, change it on X to be sure.')}
             </p>
           )}
         </div>

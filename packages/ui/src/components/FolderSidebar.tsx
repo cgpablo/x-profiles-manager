@@ -2,6 +2,7 @@
  * FolderSidebar Component - Sidebar vertical con carpetas/tabs
  */
 
+import { useT } from '../i18n';
 import React, { useState, useEffect, useRef } from 'react';
 import { Folder, Pin, Rocket, X } from 'reicon-react';
 import type { ProfileFolder, BrowserProfile } from '@xpm/core';
@@ -42,6 +43,7 @@ export default function FolderSidebar({
   activeStatuses = new Map(),
   onMoveProfileToFolder,
 }: FolderSidebarProps) {
+  const t = useT();
   const [showContextMenu, setShowContextMenu] = useState<string | null>(null);
   const [profileContextMenu, setProfileContextMenu] = useState<string | null>(null);
   const contextMenuRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -113,7 +115,7 @@ export default function FolderSidebar({
   }, [showContextMenu, profileContextMenu]);
 
   const handleDeleteFolder = (folderId: string) => {
-    if (window.confirm('Are you sure you want to delete this folder? Any profiles in it will remain.')) {
+    if (window.confirm(t('Are you sure you want to delete this folder? Any profiles in it will remain.'))) {
       onDeleteFolder(folderId);
       setShowContextMenu(null);
     }
@@ -122,11 +124,11 @@ export default function FolderSidebar({
   return (
     <div className="folder-sidebar" ref={sidebarRef}>
       <div className="sidebar-header">
-        <h3><Folder size={14} weight="Filled" /> Folders</h3>
+        <h3><Folder size={14} weight="Filled" /> {t('Folders')}</h3>
         <button
           className="btn-add-folder"
           onClick={onCreateFolder}
-          title="Create new folder"
+          title={t('Create new folder')}
         >
           +
         </button>
@@ -138,7 +140,7 @@ export default function FolderSidebar({
           const ungroupedCount = profiles.filter((p) => !p.folderId).length;
           return (folders.length > 0 || ungroupedCount > 0) ? (
             <div className="folders-divider">
-              <span>Folders</span>
+              <span>{t('Folders')}</span>
             </div>
           ) : null;
         })()}
@@ -164,7 +166,7 @@ export default function FolderSidebar({
               }}
             >
               <span className="folder-icon"><Pin size={14} weight="Filled" /></span>
-              <span className="folder-label">OTHERS</span>
+              <span className="folder-label">{t('OTHERS')}</span>
               <span className="profile-count">{ungroupedCount}</span>
             </div>
           ) : null;
@@ -199,7 +201,7 @@ export default function FolderSidebar({
                     e.stopPropagation();
                     onToggleFolder(folder.id);
                   }}
-                  title={isExpanded ? 'Collapse' : 'Expand'}
+                  title={isExpanded ? t('Collapse') : t('Expand')}
                   disabled={activeProfileCount === 0}
                   style={{ visibility: activeProfileCount === 0 ? 'hidden' : 'visible' }}
                 >
@@ -243,13 +245,13 @@ export default function FolderSidebar({
                         setShowContextMenu(null);
                       }}
                     >
-                      Edit
+                      {t('Edit')}
                     </button>
                     <button
                       className="context-menu-delete"
                       onClick={() => handleDeleteFolder(folder.id)}
                     >
-                      Delete
+                      {t('Delete')}
                     </button>
                   </div>
                 )}
@@ -322,7 +324,7 @@ export default function FolderSidebar({
                                   }}
                                   className="context-menu-item"
                                 >
-                                  <><Rocket size={14} weight="Outline" /> Launch</>
+                                  <><Rocket size={14} weight="Outline" /> {t('Launch')}</>
                                 </button>
                               ) : (
                                 <button
@@ -332,13 +334,13 @@ export default function FolderSidebar({
                                   }}
                                   className="context-menu-item"
                                 >
-                                  <><X size={14} weight="Outline" /> Close</>
+                                  <><X size={14} weight="Outline" /> {t('Close')}</>
                                 </button>
                               )}
                               {onMoveProfileToFolder && folders.length > 0 && (
                                 <>
                                   <div className="context-menu-divider" />
-                                  <div className="context-menu-section">Move to</div>
+                                  <div className="context-menu-section">{t('Move to')}</div>
                                   {folders
                                     .filter((f) => f.id !== folder.id)
                                     .map((f) => (
@@ -360,7 +362,7 @@ export default function FolderSidebar({
                                        setProfileContextMenu(null);
                                      }}
                                    >
-                                     <><Pin size={14} weight="Filled" /> OTHERS</>
+                                     <><Pin size={14} weight="Filled" /> {t('OTHERS')}</>
                                    </button>
                                 </>
                               )}
@@ -378,9 +380,9 @@ export default function FolderSidebar({
 
       {folders.length === 0 && (
         <div className="sidebar-empty">
-          <p>No folders yet</p>
+          <p>{t('No folders yet')}</p>
           <button className="btn-primary-small" onClick={onCreateFolder}>
-            Create Folder
+            {t('Create Folder')}
           </button>
         </div>
       )}

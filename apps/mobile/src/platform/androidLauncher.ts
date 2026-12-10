@@ -1,6 +1,16 @@
 import type { BrowserLauncher, BrowserProfile, PostImage, ProcessInfo } from '@xpm/core';
 import { ProfileBrowser } from './profileBrowser';
 
+/** Cada cuánto se leen las notificaciones de los perfiles abiertos mientras el gestor está delante. */
+const NOTIFICATIONS_POLL_MS = 15_000;
+/** Unas notificaciones que nadie ha visto en este tiempo ya no se dan por buenas. */
+const NOTIFICATIONS_STALE_MS = 6 * 60 * 60 * 1000;
+
+const freshNotifications = (profile: BrowserProfile): number =>
+  profile.notificationsAt !== undefined && Date.now() - profile.notificationsAt < NOTIFICATIONS_STALE_MS
+    ? (profile.notificationCount ?? 0)
+    : 0;
+
 /**
  * Lanzador de Android: delega en el plugin nativo (GeckoView). Implementa `BrowserLauncher`.
  *
@@ -12,13 +22,17 @@ export class AndroidLauncher implements BrowserLauncher {
   private active = new Set<string>();
   private meta = new Map<string, { name: string; color?: string; starred?: boolean; account?: string }>();
   private syncTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Lo último que se leyó de cada perfil: un número solo se da por bueno si coincide con la lectura anterior */
+  private lastCounts = new Map<string, number>();
+  /** Quien guarda las notificaciones de un perfil (los datos locales; de ahí se sincronizan con la cuenta) */
+  onNotifications?: (profileId: string, count: number) => void;
 
   /** `exists` consulta la base de datos de perfiles: un perfil que no existe no se puede abrir (como en desktop). */
   constructor(
     private exists: (profileId: string) => boolean,
     private credentialsFor: (profileId: string) => { username?: string; password?: string; pin?: string },
     /** Perfiles y carpetas actuales, para el panel lateral del navegador. */
-    private directory: () => { profiles: BrowserProfile[]; folders: Array<{ id: string; name: string; color?: string }> }
+    private directory: () => { profiles: BrowserProfile[]; folders: Array<{ id: string; name: string; color?: string }>; links: Array<{ id: string; label: string; url: string }> }
   ) {
     void ProfileBrowser.addListener('sessionsChanged', (event) => {
       this.active = new Set(event.profileIds);
@@ -29,6 +43,10 @@ export class AndroidLauncher implements BrowserLauncher {
       else this.pushDirectory(0);
     });
     void this.refresh();
+    // Con el gestor delante, los perfiles abiertos siguen cargando en segundo plano: se mira su número de vez en cuando
+    setInterval(() => {
+      if (!document.hidden) void this.pollNotifications();
+    }, NOTIFICATIONS_POLL_MS);
   }
 
   /** Nombre y color de los perfiles, para la barra de perfiles abiertos del navegador. */
@@ -50,23 +68,43 @@ export class AndroidLauncher implements BrowserLauncher {
   private pushDirectory(delay = 150): void {
     clearTimeout(this.syncTimer);
     this.syncTimer = setTimeout(() => {
-      const { profiles, folders } = this.directory();
+      const { profiles, folders, links } = this.directory();
       void ProfileBrowser.syncProfiles({
         profiles: profiles.map((p) => ({
           id: p.id,
           name: p.name,
           color: p.color,
           starred: !!p.starred,
+          badge: freshNotifications(p),
           account: p.xAccount || undefined,
           folderId: p.folderId || undefined,
           ...this.credentialsFor(p.id),
         })),
         folders: folders.map((f) => ({ id: f.id, name: f.name, color: f.color })),
+        links: links.map((l) => ({ id: l.id, label: l.label, url: l.url })),
       }).catch((error) => console.error('syncProfiles failed', error));
     }, delay);
   }
 
+  /**
+   * Lee las notificaciones de los perfiles abiertos. Mientras X carga, el título es provisional, así que un número
+   * solo se guarda si es el mismo que en la lectura anterior.
+   */
+  private async pollNotifications(): Promise<void> {
+    try {
+      const { counts } = await ProfileBrowser.getNotifications();
+      for (const [profileId, count] of Object.entries(counts)) {
+        if (this.lastCounts.get(profileId) === count) this.onNotifications?.(profileId, count);
+        this.lastCounts.set(profileId, count);
+      }
+      for (const profileId of [...this.lastCounts.keys()]) if (!(profileId in counts)) this.lastCounts.delete(profileId);
+    } catch (error) {
+      console.error('Could not read notifications', error);
+    }
+  }
+
   async refresh(): Promise<void> {
+    void this.pollNotifications();
     try {
       this.active = new Set((await ProfileBrowser.getActive()).profileIds);
     } catch (error) {

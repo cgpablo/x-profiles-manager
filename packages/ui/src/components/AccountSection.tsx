@@ -4,8 +4,10 @@
 
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import { useT } from '../i18n';
 
 export default function AccountSection() {
+  const t = useT();
   const { user, role, signOut } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,19 +27,19 @@ export default function AccountSection() {
 
   return (
     <div className="settings-section account-section">
-      <h3>Account</h3>
+      <h3>{t('Account')}</h3>
       <div className="setting-item">
         <div className="info-item">
-          <strong>Signed in as</strong>
+          <strong>{t('Signed in as')}</strong>
           <span>{user.name ? `${user.name} (${user.email})` : user.email}</span>
         </div>
         <div className="info-item">
-          <strong>Role</strong>
-          <span>{role === 'admin' ? 'Administrator' : role === 'user' ? 'User' : '…'}</span>
+          <strong>{t('Role')}</strong>
+          <span>{role === 'admin' ? t('Administrator') : role === 'user' ? t('User') : '…'}</span>
         </div>
         <div className="account-actions">
           <button className="btn-secondary" onClick={handleSignOut} disabled={busy}>
-            {busy ? 'Signing out…' : 'Sign out'}
+            {busy ? t('Signing out…') : t('Sign out')}
           </button>
         </div>
         {error && <p className="account-error" role="alert">{error}</p>}

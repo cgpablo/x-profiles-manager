@@ -81,6 +81,7 @@ class ProfileBrowserPlugin : Plugin() {
                 o.optBoolean("starred"),
                 o.optString("account").takeIf { it.isNotEmpty() },
                 o.optString("folderId").takeIf { it.isNotEmpty() },
+                o.optInt("badge", 0),
                 o.optString("username").takeIf { it.isNotEmpty() },
                 o.optString("password").takeIf { it.isNotEmpty() },
                 o.optString("pin").takeIf { it.isNotEmpty() }
@@ -95,7 +96,14 @@ class ProfileBrowserPlugin : Plugin() {
                 o.optString("color").takeIf { it.isNotEmpty() }
             )
         }
-        activity.runOnUiThread { com.xprofilesmanager.app.browser.ProfileDirectory.set(list, folders) }
+        val linkArray = call.getArray("links") ?: JSArray()
+        val links = (0 until linkArray.length()).mapNotNull { i ->
+            val o = linkArray.optJSONObject(i) ?: return@mapNotNull null
+            val url = o.optString("url")
+            if (!url.startsWith("http://") && !url.startsWith("https://")) return@mapNotNull null
+            com.xprofilesmanager.app.browser.ProfileDirectory.Link(o.getString("id"), o.optString("label"), url)
+        }
+        activity.runOnUiThread { com.xprofilesmanager.app.browser.ProfileDirectory.set(list, folders, links) }
         call.resolve()
     }
 
@@ -124,6 +132,14 @@ class ProfileBrowserPlugin : Plugin() {
     @PluginMethod
     fun closeAll(call: PluginCall) = onMain(call) {
         call.resolve(JSObject().put("count", SessionRegistry.closeAll()))
+    }
+
+    /** Notificaciones pendientes de cada perfil abierto con una página de X ya cargada (los demás no aparecen). */
+    @PluginMethod
+    fun getNotifications(call: PluginCall) = onMain(call) {
+        val counts = JSObject()
+        SessionRegistry.all().filter { it.notificationsSettled() }.forEach { counts.put(it.profileId, it.notifications()) }
+        call.resolve(JSObject().put("counts", counts))
     }
 
     @PluginMethod

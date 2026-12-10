@@ -5,12 +5,14 @@
 
 import React, { useEffect, useState } from 'react';
 import { ChevronDown } from 'reicon-react';
+import { useT } from '../i18n';
 import './KeyboardDismissButton.css';
 
 const EDITABLE =
   'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="file"]):not([type="range"]), textarea, [contenteditable="true"]';
 
 export default function KeyboardDismissButton() {
+  const t = useT();
   const [visible, setVisible] = useState(false);
   const [bottom, setBottom] = useState(12);
 
@@ -52,8 +54,8 @@ export default function KeyboardDismissButton() {
       onMouseDown={(e) => e.preventDefault()}
       onTouchStart={(e) => e.preventDefault()}
       onClick={() => (document.activeElement as HTMLElement | null)?.blur()}
-      aria-label="Hide keyboard"
-      title="Hide keyboard"
+      aria-label={t('Hide keyboard')}
+      title={t('Hide keyboard')}
     >
       <ChevronDown size={20} weight="Outline" />
     </button>

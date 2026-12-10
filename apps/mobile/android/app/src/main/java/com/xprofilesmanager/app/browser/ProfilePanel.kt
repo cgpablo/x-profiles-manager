@@ -15,12 +15,17 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.xprofilesmanager.app.NativeTheme
+import com.xprofilesmanager.app.R
 
 /**
  * Panel lateral del navegador: los mismos controles que la cabecera del gestor (favoritos, buscador, cerrar
  * abiertos y copiar la raya) más la lista de perfiles filtrada, para abrir o cambiar de perfil sin volver al gestor.
  */
-class ProfilePanel(private val context: Context, private val onOpen: (String) -> Unit) {
+class ProfilePanel(
+    private val context: Context,
+    private val onOpen: (String) -> Unit,
+    private val onOpenLink: (String) -> Unit
+) {
 
     val view: LinearLayout
     private val list: LinearLayout
@@ -29,9 +34,11 @@ class ProfilePanel(private val context: Context, private val onOpen: (String) ->
     private val countValue: TextView
     private var onlyFavorites = false
     private var showFolders = true
+    private var showLinks = false
     private val expanded = mutableSetOf<String>()
-    private lateinit var foldersTab: TextView
-    private lateinit var profilesTab: TextView
+    private lateinit var foldersTab: android.widget.ImageView
+    private lateinit var profilesTab: android.widget.ImageView
+    private lateinit var linksTab: android.widget.ImageView
     private var query = ""
     private var dashCount = 1
     private val dp = context.resources.displayMetrics.density
@@ -73,6 +80,18 @@ class ProfilePanel(private val context: Context, private val onOpen: (String) ->
         searchField.setTextColor(c.text)
         searchField.background = pill(c.bar, c.border)
         countLabel.setTextColor(c.primary)
+        updateSearchIcons()
+    }
+
+    /** Lupa a la izquierda y, con texto, la X de borrar a la derecha: los mismos iconos que el buscador de la app. */
+    private fun updateSearchIcons() {
+        val muted = palette.muted
+        fun icon(resource: Int, size: Int) = context.getDrawable(resource)?.mutate()?.apply {
+            setBounds(0, 0, px(size), px(size))
+            setTint(muted)
+        }
+        val clear = if (searchField.text.isNullOrEmpty()) null else icon(R.drawable.ic_x, 16)
+        searchField.setCompoundDrawablesRelative(icon(R.drawable.ic_search_normal, 18), null, clear, null)
     }
 
     init {
@@ -81,12 +100,19 @@ class ProfilePanel(private val context: Context, private val onOpen: (String) ->
             setPadding(px(12), px(12), px(12), px(12))
         }
 
-        // Pestañas: Folders / Profiles
+        // Pestañas: carpetas / perfiles, con los mismos iconos que el gestor
         val tabs = LinearLayout(context)
-        foldersTab = button("Folders").apply { setOnClickListener { setMode(true) } }
-        profilesTab = button("Profiles").apply { setOnClickListener { setMode(false) } }
-        tabs.addView(foldersTab, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(8) })
-        tabs.addView(profilesTab, LinearLayout.LayoutParams(0, -2, 1f))
+        fun iconTab(icon: Int, description: String, folders: Boolean) = android.widget.ImageView(context).apply {
+            setImageResource(icon)
+            contentDescription = description
+            scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+            setPadding(px(10), px(10), px(10), px(10))
+            setOnClickListener { setMode(folders) }
+        }
+        foldersTab = iconTab(R.drawable.ic_folder, "Carpetas", true)
+        profilesTab = iconTab(R.drawable.ic_profile, "Perfiles", false)
+        tabs.addView(foldersTab, LinearLayout.LayoutParams(0, px(44), 1f).apply { marginEnd = px(8) })
+        tabs.addView(profilesTab, LinearLayout.LayoutParams(0, px(44), 1f))
         view.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8) })
 
         // Buscador y favoritos en la misma línea
@@ -97,10 +123,36 @@ class ProfilePanel(private val context: Context, private val onOpen: (String) ->
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setSingleLine()
             minHeight = px(44)
-            setPadding(px(16), 0, px(16), 0)
+            setPadding(px(14), 0, px(14), 0)
+            compoundDrawablePadding = px(8)
+            // La X de borrar solo está con texto; se pulsa sobre el icono del extremo derecho
+            setOnTouchListener { field, event ->
+                val clear = (field as EditText).compoundDrawablesRelative[2]
+                if (clear != null && event.action == android.view.MotionEvent.ACTION_UP &&
+                    event.x >= field.width - field.paddingRight - clear.bounds.width() - px(12)
+                ) {
+                    field.setText("")
+                    true
+                } else {
+                    false
+                }
+            }
+            // Esc (teclado físico) sale del buscador y borra lo escrito, como en el buscador de la app
+            setOnKeyListener { field, keyCode, event ->
+                if (keyCode == android.view.KeyEvent.KEYCODE_ESCAPE && event.action == android.view.KeyEvent.ACTION_DOWN) {
+                    (field as EditText).setText("")
+                    field.clearFocus()
+                    (context.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                        .hideSoftInputFromWindow(field.windowToken, 0)
+                    true
+                } else {
+                    false
+                }
+            }
             addTextChangedListener(object : TextWatcher {
                 override fun afterTextChanged(s: Editable?) {
                     query = s?.toString().orEmpty().trim()
+                    updateSearchIcons()
                     render()
                 }
                 override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
@@ -109,13 +161,23 @@ class ProfilePanel(private val context: Context, private val onOpen: (String) ->
         }
         searchField = search
         searchRow.addView(search, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(8) })
-        favoritesChip = button("★ Favorites").apply {
+        favoritesChip = button("★").apply {
+            contentDescription = "Favoritos"
             setOnClickListener {
                 onlyFavorites = !onlyFavorites
                 render()
             }
         }
         searchRow.addView(favoritesChip)
+        // Enlaces externos del gestor: a la derecha de la estrella de favoritos
+        linksTab = android.widget.ImageView(context).apply {
+            setImageResource(R.drawable.ic_link)
+            contentDescription = "Enlaces externos"
+            scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+            setPadding(px(12), px(12), px(12), px(12))
+            setOnClickListener { showLinks = !showLinks; render() }
+        }
+        searchRow.addView(linksTab, LinearLayout.LayoutParams(px(44), px(44)).apply { marginStart = px(8) })
         view.addView(searchRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8) })
 
         // Cerrar abiertos + contador y copiar la raya
@@ -160,6 +222,7 @@ class ProfilePanel(private val context: Context, private val onOpen: (String) ->
 
     private fun setMode(folders: Boolean) {
         showFolders = folders
+        showLinks = false
         render()
     }
 
@@ -169,10 +232,10 @@ class ProfilePanel(private val context: Context, private val onOpen: (String) ->
             (q.isEmpty() || entry.name.lowercase().contains(q) || (entry.account ?: "").lowercase().contains(q))
     }
 
-    private fun tabStyle(tab: TextView, selected: Boolean) {
+    private fun tabStyle(tab: android.widget.ImageView, selected: Boolean) {
         val c = palette
         tab.background = if (selected) pill(c.primary, c.primary) else pill(c.surface, c.border)
-        tab.setTextColor(if (selected) Color.WHITE else c.muted)
+        tab.setColorFilter(if (selected) Color.WHITE else c.muted)
     }
 
     /** Repinta la lista según la pestaña, el buscador y el filtro de favoritos. */
@@ -180,9 +243,20 @@ class ProfilePanel(private val context: Context, private val onOpen: (String) ->
         restyle()
         val c = palette
         favoritesChip.background = if (onlyFavorites) pill(c.favoriteFill, c.favoriteStroke) else pill(c.surface, c.border)
-        tabStyle(foldersTab, showFolders)
-        tabStyle(profilesTab, !showFolders)
+        // Sin enlaces (o con la sección oculta en el gestor) no hay pestaña de enlaces
+        val links = ProfileDirectory.links
+        linksTab.visibility = if (links.isEmpty()) View.GONE else View.VISIBLE
+        if (links.isEmpty()) showLinks = false
+        tabStyle(foldersTab, showFolders && !showLinks)
+        tabStyle(profilesTab, !showFolders && !showLinks)
+        tabStyle(linksTab, showLinks)
         list.removeAllViews()
+        if (showLinks) {
+            val q = query.lowercase()
+            val shownLinks = links.filter { q.isEmpty() || it.label.lowercase().contains(q) }
+            if (shownLinks.isEmpty()) addEmpty("No links") else shownLinks.forEach { addLinkRow(it) }
+            return
+        }
         val active = SessionRegistry.ids().toSet()
         val shown = ProfileDirectory.entries.filter { matches(it) }
 
@@ -213,12 +287,35 @@ class ProfilePanel(private val context: Context, private val onOpen: (String) ->
         if (!any) addEmpty()
     }
 
-    private fun addEmpty() {
+    private fun addEmpty(message: String = "No profiles") {
         list.addView(TextView(context).apply {
-            text = "No profiles"
+            text = message
             setTextColor(palette.muted)
             setPadding(px(8), px(16), px(8), px(16))
         })
+    }
+
+    private fun addLinkRow(link: ProfileDirectory.Link) {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = px(48)
+            setPadding(px(12), px(6), px(12), px(6))
+            background = pill(palette.bar)
+            setOnClickListener { onOpenLink(link.url) }
+        }
+        row.addView(android.widget.ImageView(context).apply {
+            setImageResource(R.drawable.ic_link)
+            setColorFilter(palette.muted)
+        }, LinearLayout.LayoutParams(px(16), px(16)).apply { marginEnd = px(12) })
+        row.addView(TextView(context).apply {
+            text = link.label
+            setTextColor(palette.text)
+            textSize = 15f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(6) })
     }
 
     private fun addFolderRow(id: String, name: String, color: String?, count: Int, open: Boolean) {
@@ -291,6 +388,20 @@ class ProfilePanel(private val context: Context, private val onOpen: (String) ->
             })
         }
         row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+        // Notificaciones: las vivas si el perfil está abierto; si no, las que el gestor guardó (o llegaron de otro dispositivo)
+        val unread = SessionRegistry.get(entry.id)?.notifications() ?: entry.badge
+        if (unread > 0) {
+            row.addView(TextView(context).apply {
+                text = if (unread > 99) "99+" else unread.toString()
+                setTextColor(Color.WHITE)
+                textSize = 11f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                gravity = Gravity.CENTER
+                minWidth = px(18)
+                setPadding(px(5), 0, px(5), 0)
+                background = GradientDrawable().apply { cornerRadius = 9 * dp; setColor(Color.parseColor("#EF4444")) }
+            }, LinearLayout.LayoutParams(-2, px(18)).apply { marginStart = px(6); marginEnd = px(6) })
+        }
         if (entry.id in active) {
             row.addView(TextView(context).apply {
                 text = "●"

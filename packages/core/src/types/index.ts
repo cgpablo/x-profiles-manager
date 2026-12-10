@@ -101,6 +101,8 @@ export interface BrowserProfile {
   hasMail?: boolean;     // True if a mail entry is linked to this profile (runtime-derived)
   xLoggedIn?: boolean;   // Cached X.com login status (updated on launch and after auto-login)
   xLoginCheckedAt?: number; // Timestamp of last login check
+  notificationCount?: number; // Notificaciones pendientes de X en este perfil (el número del título de la pestaña)
+  notificationsAt?: number; // Cuándo se vio ese número (en este dispositivo o en otro de la cuenta)
   autoLoginClickedAt?: number; // Timestamp the auto-login button was last clicked; suppresses the button for 20 days
   mailEmail?: string;    // The associated email address (runtime-derived)
   pinPasswordId?: string; // Optional: id of a Password Manager entry used as this profile's PIN (recovery) code
@@ -127,8 +129,17 @@ export interface SidebarLink {
   visible: boolean;
 }
 
+/** Configuración exportada de Control Panel for Twitter, tal cual la cargó el usuario */
+export interface ControlPanelConfig {
+  fileName: string;
+  /** Mapa plano de opciones de la extensión (lo que guarda en `storage.local`) */
+  config: Record<string, unknown>;
+}
+
 export interface AppSettings {
   browserEngine: BrowserEngine;
+  /** Desktop: navegador integrado en la app (Chromium, como GeckoView en Android) o externo instalado. Por defecto, externo. */
+  browserMode?: 'external' | 'embedded';
   chromePath: string;
   edgePath?: string;
   geckoPath?: string; // Firefox, Zen Browser, LibreWolf, etc.
@@ -138,6 +149,7 @@ export interface AppSettings {
   backupIcons?: boolean;
   theme?: ThemePreference; // default 'dim'
   platformPreferences?: {
+    language?: 'en' | 'es'; // UI language (default 'en')
     enableFocusWindows?: boolean; // Enable/disable focus window feature
     developerMode?: boolean; // Show developer options (focus method selector, debug mode)
     focusMethodWindows?: 'auto' | 'winapi' | 'cdp'; // Windows: which method to use
@@ -148,12 +160,16 @@ export interface AppSettings {
     };
     showPasswordManager?: boolean; // Show Password Manager in sidebar
     showMailManager?: boolean; // Show Mail Manager in sidebar
+    showSharedAccounts?: boolean; // Show Shared Accounts in sidebar (default true)
+    showExternalLinks?: boolean; // Show External Links in sidebar (default true)
     showCharacterHub?: boolean; // Show Character Hub in sidebar
     sidebarLinks?: SidebarLink[]; // Enlaces de la barra lateral que ha añadido el usuario (por defecto, ninguno)
     showDashboard?: boolean; // Show Dashboard button in sidebar (default true)
     showPostHelper?: boolean; // Show Post Helper in sidebar (default true)
     sidebarOrder?: string[]; // Order of the sidebar items (see ui/src/sidebarLayout.ts)
+    labelFilters?: Record<string, ProfileLabel[]>; // Etiquetas visibles por carpeta/vista (sin entrada: solo activas)
     showDirectory?: boolean; // Show "open directory" button on profile cards (requires developerMode)
+    controlPanelConfig?: ControlPanelConfig; // Configuración de Control Panel for Twitter (se sincroniza con la cuenta)
   };
 }
 

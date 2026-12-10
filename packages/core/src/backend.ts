@@ -195,7 +195,7 @@ export function createBackend(data: DataServices, launcher: BrowserLauncher, dep
 
       async delete(profileId) {
         if (data.profiles.get(profileId)?.sharedFrom) {
-          throw new UserFacingError('A shared profile cannot be deleted. Remove it from Settings → Sharing instead.');
+          throw new UserFacingError('A shared profile cannot be deleted. Remove it from Shared Accounts instead.');
         }
         // Close the profile if it's running
         launcher.close(profileId);
@@ -456,6 +456,7 @@ export function createBackend(data: DataServices, launcher: BrowserLauncher, dep
         }
 
         if (changes.drafts) data.drafts.applyRemote(changes.drafts.upsert, changes.drafts.removeIds);
+        if (changes.notifications) data.profiles.applyNotifications(changes.notifications.upsert, changes.notifications.removeIds);
 
         // Enlaces de la barra lateral
         if (changes.sidebarLinks) {

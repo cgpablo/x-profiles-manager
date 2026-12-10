@@ -78,6 +78,11 @@ const LOCAL_CHECK_MS = 2_000;
 const REMOTE_CHECK_MS = 60_000;
 /** Con la conexión en vivo activa, el sondeo es solo una red de seguridad */
 const REMOTE_CHECK_LIVE_MS = 5 * 60_000;
+/**
+ * Lo que comparten otras personas no llega por la conexión en vivo (esas filas son de otro usuario), así que quien
+ * recibe perfiles compartidos los comprueba con más frecuencia para ver los cambios del dueño.
+ */
+const REMOTE_CHECK_SHARED_MS = 20_000;
 /** Los avisos en vivo que llegan juntos (p. ej. un perfil y sus enlaces) provocan un único ciclo */
 const REALTIME_DEBOUNCE_MS = 800;
 /** Los avisos de hijas que llegan justo tras nuestra propia subida son nuestros */
@@ -86,6 +91,7 @@ const REALTIME_TABLES = [
   'folders',
   'profiles',
   'profile_fc_links',
+  'profile_notifications',
   'user_settings',
   'user_sidebar_items',
   'device_settings',
@@ -139,6 +145,7 @@ export class SyncEngine {
   private nextShareExpiry: number | null = null;
   /** Huella de lo compartido que se aplicó la última vez: si no cambia, no se vuelve a aplicar */
   private lastSharedKey: string | null = null;
+  private receivingShares = false;
   private sharedHashes = new Map<string, string>();
   private realtimeTimer: ReturnType<typeof setTimeout> | null = null;
   /** Lo que acabamos de subir: sus avisos en vivo son eco nuestro y no hace falta reaccionar */
@@ -161,7 +168,7 @@ export class SyncEngine {
     if (!this.stopped) return;
     this.stopped = false;
     this.timers.push(setInterval(() => void this.checkLocal(), LOCAL_CHECK_MS));
-    this.timers.push(setInterval(() => this.pollRemote(), REMOTE_CHECK_MS));
+    this.timers.push(setInterval(() => this.pollRemote(), REMOTE_CHECK_SHARED_MS));
     window.addEventListener('focus', this.onWake);
     window.addEventListener('online', this.onWake);
     document.addEventListener('visibilitychange', this.onVisibility);
@@ -192,7 +199,7 @@ export class SyncEngine {
       return;
     }
     const last = this.status.lastSyncedAt ?? 0;
-    const every = this.realtimeOk ? REMOTE_CHECK_LIVE_MS : REMOTE_CHECK_MS;
+    const every = this.receivingShares ? REMOTE_CHECK_SHARED_MS : this.realtimeOk ? REMOTE_CHECK_LIVE_MS : REMOTE_CHECK_MS;
     if (Date.now() - last >= every - 1_000) void this.syncNow();
   }
 
@@ -414,6 +421,7 @@ export class SyncEngine {
     this.undecryptable += result.undecryptable;
 
     const { set } = result;
+    this.receivingShares = set.profiles.length > 0;
     const keyOf = (localIds: string[]) => keyedHash(dek, stableStringify({ set, local: [...localIds].sort() }));
     if (keyOf(snapshot.sharedProfileIds) === this.lastSharedKey) {
       if (sharesChanged) this.options.onSharesChanged?.();
@@ -446,6 +454,8 @@ export class SyncEngine {
   }
 
   private count(kind: 'pushed' | 'pulled', key: KindKey | 'images' | 'shared', amount: number): void {
+    // Las notificaciones cambian a menudo y no son algo que el usuario deba ver como actividad de sincronización
+    if (key === 'notifications') return;
     if (amount > 0) this.activity[kind][key] = (this.activity[kind][key] ?? 0) + amount;
   }
 

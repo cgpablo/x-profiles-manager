@@ -14,6 +14,8 @@ import CreateFolderModal from './CreateFolderModal';
 import EditFolderModal from './EditFolderModal';
 import './CharacterHub.css';
 import './ProfilesPanel.css';
+import { inFolder } from '../folderGroups';
+import { useT } from '../i18n';
 
 interface CharacterHubProps {
   folders: ProfileFolder[];
@@ -65,6 +67,7 @@ export default function CharacterHub({
   showDashboard = true,
   onToggleAllFolders,
 }: CharacterHubProps) {
+  const t = useT();
   const [editingProfile, setEditingProfile] = useState<BrowserProfile | null>(null);
   const [search, setSearch] = useState('');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
@@ -138,7 +141,7 @@ export default function CharacterHub({
   };
 
   const handleOpenAllInBrowser = async (folderId: string) => {
-    const folderProfiles = profiles.filter(p => p.folderId === folderId || (folderId === 'ungrouped' && !p.folderId));
+    const folderProfiles = profiles.filter(p => inFolder(p, folderId));
     for (const profile of folderProfiles) {
       try {
         await platformAPI.launcher.launch(profile.id, 'https://x.com');
@@ -151,7 +154,7 @@ export default function CharacterHub({
 
   const handleCloseAllInFolder = async (folderId: string | null) => {
     if (!folderId || typeof folderId !== 'string') return;
-    const folderProfiles = profiles.filter(p => p.folderId === folderId || (folderId === 'ungrouped' && !p.folderId));
+    const folderProfiles = profiles.filter(p => inFolder(p, folderId));
     for (const profile of folderProfiles) {
       if (activeStatuses.get(profile.id)) {
         try {
@@ -241,13 +244,13 @@ export default function CharacterHub({
       <div className="character-hub-content">
         <div className="panel-header">
           <div className="panel-header-content">
-            <h2 className="character-hub-title">Character Hub</h2>
+            <h2 className="character-hub-title">{t('Character Hub')}</h2>
             <div className="ch-search-wrapper">
               <span className="ch-search-icon"><SearchNormal size={16} weight="Outline" /></span>
               <input
                 className="ch-search-input"
                 type="text"
-                placeholder="Search by name, ig, x, links..."
+                placeholder={t('Search by name, ig, x, links...')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -255,7 +258,7 @@ export default function CharacterHub({
                 <button
                   className="ch-search-clear"
                   onClick={() => setSearch('')}
-                  title="Clear search"
+                  title={t('Clear search')}
                 >
                    <X size={12} weight="Outline" />
                 </button>
@@ -265,7 +268,7 @@ export default function CharacterHub({
             <button
               className="panel-header-btn active"
               onClick={() => setSortOrder(o => o === 'asc' ? 'desc' : 'asc')}
-              title={sortOrder === 'asc' ? 'A→Z (click for Z→A)' : 'Z→A (click for A→Z)'}
+              title={sortOrder === 'asc' ? t('A→Z (click for Z→A)') : t('Z→A (click for A→Z)')}
             >
               {sortOrder === 'desc' ? 'Z↓' : 'A↓'}
             </button>
@@ -295,7 +298,7 @@ export default function CharacterHub({
                               key={i}
                               className="ch-fc-tag ch-fc-tag-link"
                               onClick={() => openExternal(`https://www.instagram.com/${tag}/`)}
-                              title={`Open @${tag} on Instagram`}
+                              title={t('Open @{tag} on Instagram', { tag })}
                             >
                               {tag}
                             </button>
@@ -312,7 +315,7 @@ export default function CharacterHub({
                               key={i}
                               className="ch-fc-tag ch-fc-tag-link"
                               onClick={() => openExternal(`https://x.com/${tag}`)}
-                              title={`Open @${tag} on X`}
+                              title={t('Open @{tag} on X', { tag })}
                             >
                               {tag}
                             </button>
@@ -329,7 +332,7 @@ export default function CharacterHub({
                               key={i}
                               className="ch-fc-tag ch-fc-tag-link"
                               onClick={() => openExternal(`https://www.tiktok.com/@${tag.replace(/^@/, '')}`)}
-                              title={`Open @${tag} on TikTok`}
+                              title={t('Open @{tag} on TikTok', { tag })}
                             >
                               {tag}
                             </button>
@@ -339,7 +342,7 @@ export default function CharacterHub({
                     )}
                     {hasSc && (
                       <div className="ch-fc-row">
-                        <span className="ch-fc-label">others</span>
+                        <span className="ch-fc-label">{t('others')}</span>
                         <div className="ch-fc-links">
                           {profile.fcInfo!.sc!.map((item, i) => (
                             <button
@@ -355,7 +358,7 @@ export default function CharacterHub({
                       </div>
                     )}
                     {!hasIg && !hasX && !hasTt && !hasSc && (
-                      <span className="ch-fc-empty">No faceclaim info</span>
+                      <span className="ch-fc-empty">{t('No faceclaim info')}</span>
                     )}
                   </div>
                 </div>
@@ -364,7 +367,7 @@ export default function CharacterHub({
                   <button
                     className="btn-ch-edit"
                     onClick={() => setEditingProfile(profile)}
-                    title="Edit faceclaim info"
+                    title={t('Edit faceclaim info')}
                   >
                      <Pen size={14} weight="Outline" />
                   </button>
@@ -375,7 +378,7 @@ export default function CharacterHub({
 
           {filteredProfiles.length === 0 && (
             <div className="character-hub-empty">
-              <p>{profiles.length === 0 ? 'No profiles yet' : 'No results for your search'}</p>
+              <p>{profiles.length === 0 ? t('No profiles yet') : t('No results for your search')}</p>
             </div>
           )}
         </div>

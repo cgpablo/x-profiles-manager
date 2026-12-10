@@ -7,6 +7,8 @@ import * as path from 'path';
 import isDev from 'electron-is-dev';
 import { setupIpcHandlers } from './ipc';
 import { chromeLauncher } from './launcher';
+import { embeddedBrowser } from './embedded/embeddedBrowser';
+import { backend } from './backend';
 
 // Handle Squirrel events on Windows
 if (process.platform === 'win32') {
@@ -23,6 +25,10 @@ app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
 // when the app is launched from terminal instead of Finder.
 app.commandLine.appendSwitch('disable-features', 'WebAuthenticationCable');
 
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.xprofilesmanager.app');
+}
+
 let mainWindow: BrowserWindow | null = null;
 
 const createWindow = (): void => {
@@ -32,6 +38,9 @@ const createWindow = (): void => {
     minWidth: 800,
     minHeight: 600,
     backgroundColor: '#15202b',
+    icon: isDev
+      ? path.join(__dirname, '../../assets/icon.png')
+      : path.join(process.resourcesPath, 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
@@ -64,11 +73,17 @@ const createWindow = (): void => {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    embeddedBrowser.destroy();
   });
 };
 
 // Define ALL event listeners BEFORE checking single instance lock
 app.on('ready', () => {
+  embeddedBrowser.attachManager(() => mainWindow);
+  embeddedBrowser.attachActions({
+    autoLogin: (profileId) => backend.launcher.autoLogin(profileId),
+    chatPin: (profileId) => backend.launcher.fillPinRecovery(profileId),
+  });
   setupIpcHandlers();
   createWindow();
 });

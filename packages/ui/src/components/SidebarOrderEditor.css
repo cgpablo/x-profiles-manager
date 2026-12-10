@@ -10,6 +10,10 @@
   flex-direction: column;
   gap: 0.4rem;
   max-width: 520px;
+  padding: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .soe-row {
@@ -165,4 +169,8 @@
 
 .soe-add {
   margin-top: 0.75rem;
+}
+
+.soe-row-static {
+  cursor: default;
 }

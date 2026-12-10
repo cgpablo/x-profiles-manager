@@ -4,6 +4,7 @@
  */
 
 import React, { useState } from 'react';
+import { useT } from '../i18n';
 
 const SIZES = [
   { value: 0.7, label: 'Small' },
@@ -20,6 +21,7 @@ const currentScale = (): number => {
 };
 
 export default function InterfaceSizeSetting() {
+  const t = useT();
   const [scale, setScale] = useState(currentScale);
 
   const choose = (value: number) => {
@@ -32,13 +34,13 @@ export default function InterfaceSizeSetting() {
 
   return (
     <div className="settings-section">
-      <h3>Interface size</h3>
+      <h3>{t('Interface size')}</h3>
       <div className="setting-item">
-        <label>Size</label>
+        <label>{t('Size')}</label>
         <p className="section-description">
-          Makes everything smaller or larger. The change applies at once.
+          {t('Makes everything smaller or larger. The change applies at once.')}
         </p>
-        <div className="theme-options" role="radiogroup" aria-label="Interface size">
+        <div className="theme-options" role="radiogroup" aria-label={t('Interface size')}>
           {SIZES.map((size) => (
             <button
               key={size.value}
@@ -48,7 +50,7 @@ export default function InterfaceSizeSetting() {
               className={`theme-option${scale === size.value ? ' active' : ''}`}
               onClick={() => choose(size.value)}
             >
-              {size.label}
+              {t(size.label)}
             </button>
           ))}
         </div>

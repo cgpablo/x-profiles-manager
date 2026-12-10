@@ -2,15 +2,18 @@
  * SidebarFolders Component - Folders section in sidebar
  */
 
+import { useT } from '../i18n';
 import React, { useState, useEffect, useRef } from 'react';
 import { getPlatformAPI } from '../platform';
 import { createPortal } from 'react-dom';
-import { Tag, ChevronDown, Pin, Folder, FolderBookmark, FolderConnect, Globe, X, Star, Bookmarks, Pen, Trash, Plus, ChatRound } from 'reicon-react';
+import { Tag, ChevronDown, Pin, Share, Folder, FolderConnect, Globe, X, Star, Bookmarks, Pen, Trash, Plus, ChatRound } from 'reicon-react';
 import type { ProfileFolder, BrowserProfile } from '@xpm/core';
 import Tooltip from './Tooltip';
 import { LABEL_FACE, PROFILE_LABELS, folderLabelOf } from '../profileLabels';
 import { notifyLocalDataChanged } from '../dataEvents';
+import { SHARED_GROUP, UNFILED_GROUPS, UNGROUPED_GROUP, inFolder, inUnfiledGroup, isUnfiledGroup } from '../folderGroups';
 import ProfileAvatarIcon from './ProfileAvatarIcon';
+import NotificationBadge from './NotificationBadge';
 import DeleteConfirmModal from './DeleteProfileConfirmModal';
 import CharacterInfoModal from './CharacterInfoModal';
 import './SidebarFolders.css';
@@ -81,6 +84,7 @@ export default function SidebarFolders({
   onDeleteProfile,
   onToggleStar,
 }: SidebarFoldersProps) {
+  const t = useT();
   const caps = useCapabilities();
   const [showContextMenu, setShowContextMenu] = useState<string | null>(null);
   const [contextMenuPos, setContextMenuPos] = useState({ x: 0, y: 0 });
@@ -98,6 +102,12 @@ export default function SidebarFolders({
   const [profileToDelete, setProfileToDelete] = useState<BrowserProfile | null>(null);
   const [folderToDelete, setFolderToDelete] = useState<ProfileFolder | null>(null);
   const [characterInfoProfile, setCharacterInfoProfile] = useState<BrowserProfile | null>(null);
+  const [expandedShared, setExpandedShared] = useState(() => localStorage.getItem('expandedShared') !== '0');
+  const toggleShared = () =>
+    setExpandedShared((open) => {
+      localStorage.setItem('expandedShared', open ? '0' : '1');
+      return !open;
+    });
 
   // Close context menus on Esc key
   useEffect(() => {
@@ -189,13 +199,18 @@ export default function SidebarFolders({
     }
   };
 
-  const ungroupedForHeader = profiles.filter(p => !p.folderId).length;
+  const ungroupedForHeader = profiles.filter(p => inUnfiledGroup(p, UNGROUPED_GROUP)).length;
+  const sharedForHeader = profiles.filter(p => inUnfiledGroup(p, SHARED_GROUP)).length;
   const anyExpanded =
     folders.some(f => expandedFolders.has(f.id)) ||
-    (ungroupedForHeader > 0 && expandedOthers);
+    (ungroupedForHeader > 0 && expandedOthers) ||
+    (sharedForHeader > 0 && expandedShared);
 
   const handleToggleAllFolders = () => {
-    onToggleAllFolders?.(!anyExpanded);
+    const expand = !anyExpanded;
+    localStorage.setItem('expandedShared', expand ? '1' : '0');
+    setExpandedShared(expand);
+    onToggleAllFolders?.(expand);
   };
 
   const handleHeaderMenuClick = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -230,70 +245,74 @@ export default function SidebarFolders({
          <button
            className="sidebar-section-header-title"
            onClick={() => { onSelectFolder(null); onGoToFolders?.(); }}
-           title="Show all profiles"
+           title={t('Show all profiles')}
          >
-             <h3><span><Folder size={14} weight="Outline" /></span><span>FOLDERS</span></h3>
+             <h3><span><Folder size={14} weight="Outline" /></span><span>{t('FOLDERS')}</span></h3>
          </button>
          <div className="sidebar-header-actions">
            <button
              className="btn-add-folder"
              onClick={handleToggleAllFolders}
-             title={anyExpanded ? 'Collapse all folders' : 'Expand all folders'}
-             aria-label={anyExpanded ? 'Collapse all' : 'Expand all'}
+             title={anyExpanded ? t('Collapse all folders') : t('Expand all folders')}
+             aria-label={anyExpanded ? t('Collapse all') : t('Expand all')}
            >
              {anyExpanded ? '−' : '+'}
            </button>
            <button
              className="btn-folder-menu"
              onClick={handleHeaderMenuClick}
-             aria-label="Folder options"
+             aria-label={t('Folder options')}
            >
              ⋮
            </button>
          </div>
        </div>
        <nav className="sidebar-section-content folder-list">
-         {/* OTHERS - Mostrar solo si hay profiles sin folder */}
-           {(() => {
-             const ungroupedCount = profiles.filter((p) => !p.folderId).length;
-             const othersColor = '#6b7280'; // Gray color for OTHERS
-             const isContextMenuOpen = showContextMenu === 'ungrouped';
+         {/* OTHERS y SHARED - secciones fijas, solo si tienen perfiles sin carpeta */}
+           {UNFILED_GROUPS.map((group) => {
+             const groupId = group.id;
+             const groupList = profiles.filter((p) => inUnfiledGroup(p, groupId));
+             const ungroupedCount = groupList.length;
+             const othersColor = group.color;
+             const groupExpanded = groupId === SHARED_GROUP ? expandedShared : expandedOthers;
+             const toggleGroup = groupId === SHARED_GROUP ? toggleShared : onToggleOthers;
+             const isContextMenuOpen = showContextMenu === groupId;
              return ungroupedCount > 0 ? (
-              <>
+              <React.Fragment key={groupId}>
                <div className="folder-item-wrapper">
                 <div
-                   className={`folder-item ${selectedFolderId === 'ungrouped' ? 'active' : ''}`}
+                   className={`folder-item ${selectedFolderId === groupId ? 'active' : ''}`}
                    onClick={() => {
-                     onSelectFolder('ungrouped');
+                     onSelectFolder(groupId);
                      setShowContextMenu(null);
                      onGoToFolders?.();
                    }}
                    style={{
                      backgroundColor:
-                       selectedFolderId === 'ungrouped'
+                       selectedFolderId === groupId
                          ? `${othersColor}20`
                          : 'transparent',
                      borderLeftColor:
-                       selectedFolderId === 'ungrouped' ? othersColor : 'transparent',
+                       selectedFolderId === groupId ? othersColor : 'transparent',
                    }}
                   >
                    <button
-                     className={`folder-toggle ${expandedOthers ? 'expanded' : ''}`}
+                     className={`folder-toggle ${groupExpanded ? 'expanded' : ''}`}
                      onClick={(e) => {
                        e.stopPropagation();
-                       onToggleOthers?.();
+                       toggleGroup?.();
                      }}
-                     title={expandedOthers ? 'Collapse' : 'Expand'}
+                     title={groupExpanded ? t('Collapse') : t('Expand')}
                      style={{ visibility: ungroupedCount === 0 ? 'hidden' : 'visible' }}
                    >
                      <ChevronDown size={14} weight="Outline" />
                    </button>
-                     <span className="folder-icon"><FolderBookmark size={14} weight="Outline" /></span>
+                     <span className="folder-icon">{groupId === SHARED_GROUP ? <Share size={14} weight="Outline" /> : <Pin size={14} weight="Filled" />}</span>
                    <button
                      className="folder-name-btn"
                      onClick={(e) => {
                        e.stopPropagation();
-                       onSelectFolder('ungrouped');
+                       onSelectFolder(groupId);
                        setShowContextMenu(null);
                        onGoToFolders?.();
                      }}
@@ -325,7 +344,7 @@ export default function SidebarFolders({
                         }
                         
                          setContextMenuPos({ x, y });
-                         setShowContextMenu(isContextMenuOpen ? null : 'ungrouped');
+                         setShowContextMenu(isContextMenuOpen ? null : groupId);
                          setProfileContextMenu(null);
                          setShowHeaderMenu(false);
                        }}
@@ -339,14 +358,14 @@ export default function SidebarFolders({
                        cursor: 'pointer',
                      }}
                    >
-                     <span className="folder-label">OTHERS</span>
+                     <span className="folder-label">{t(group.label)}</span>
                    </button>
                      <div className="folder-item-right">
                        <span className="profile-count">{ungroupedCount}</span>
                        <button
                          className="btn-folder-menu"
-                         onClick={(e) => openFolderContextMenu(e, 'ungrouped')}
-                         aria-label="Folder options"
+                         onClick={(e) => openFolderContextMenu(e, groupId)}
+                         aria-label={t('Folder options')}
                         >
                           ⋮
                         </button>
@@ -354,9 +373,9 @@ export default function SidebarFolders({
                    </div>
 
                {/* Expanded OTHERS profiles list */}
-               {expandedOthers && ungroupedCount > 0 && (
+               {groupExpanded && ungroupedCount > 0 && (
                  <div className="folder-profiles-list">
-                   {(orderedProfiles?.get('ungrouped') || profiles.filter((p) => !p.folderId))
+                   {(orderedProfiles?.get(groupId) || groupList)
                       .map((profile) => {
                          const isProfileContextOpen = profileContextMenu === profile.id;
                          const isBrowserActive = activeStatuses?.get(profile.id) || false;
@@ -365,7 +384,7 @@ export default function SidebarFolders({
                           return (
                             <div
                               key={profile.id}
-                              className={`profile-item ${selectedFolderId === 'ungrouped' ? '' : 'nested'} ${draggedProfile?.id === profile.id ? 'dragging' : ''} ${isActive ? 'active' : ''}`}
+                              className={`profile-item ${selectedFolderId === groupId ? '' : 'nested'} ${draggedProfile?.id === profile.id ? 'dragging' : ''} ${isActive ? 'active' : ''}`}
                              onClick={() => {
                                if (isActive) {
                                  // If profile is active, focus the window
@@ -423,6 +442,7 @@ export default function SidebarFolders({
                         >
                            <ProfileAvatarIcon profile={profile} />
                             <span className="profile-label">{profile.name}</span>
+                            <NotificationBadge profile={profile} />
 
                            {/* Profile Context Menu - Rendered via Portal */}
                            {isProfileContextOpen && createPortal(
@@ -441,7 +461,7 @@ export default function SidebarFolders({
                                   }}
                                    onClick={(e) => e.stopPropagation()}
                                    >
-                                    <div className="context-menu-label">Profile</div>
+                                    <div className="context-menu-label">{t('Profile')}</div>
                                    {!isBrowserActive ? (
                                        <button
                                          onClick={() => {
@@ -450,7 +470,7 @@ export default function SidebarFolders({
                                         }}
                                         className="context-menu-item"
                                        >
-                                         <><Globe size={12} /> Open</>
+                                         <><Globe size={12} /> {t('Open')}</>
                                        </button>
                                     ) : (
                                       <button
@@ -460,7 +480,7 @@ export default function SidebarFolders({
                                         }}
                                         className="context-menu-item"
                                       >
-                                        <><X size={12} /> Close</>
+                                        <><X size={12} /> {t('Close')}</>
                                      </button>
                                     )}
                                     <button
@@ -470,14 +490,14 @@ export default function SidebarFolders({
                                         setProfileContextMenu(null);
                                       }}
                                     >
-                                      <><ChatRound size={12} /> Chat</>
+                                      <><ChatRound size={12} /> {t('Chat')}</>
                                     </button>
                                    {onToggleStar && profile.locked === false && (
                                      <button
                                        className="context-menu-item"
                                        onClick={() => { onToggleStar(profile.id); setProfileContextMenu(null); }}
                                      >
-                                        {profile.starred ? <><Star size={12} weight="Filled" /> Remove favorite</> : <><Star size={12} weight="Outline" /> Add favorite</>}
+                                        {profile.starred ? <><Star size={12} weight="Filled" /> {t('Remove favorite')}</> : <><Star size={12} weight="Outline" /> {t('Add favorite')}</>}
                                       </button>
                                     )}
                                     <div
@@ -489,7 +509,7 @@ export default function SidebarFolders({
                                         className="context-menu-item context-menu-submenu-trigger"
                                         onClick={(e) => { e.stopPropagation(); setLabelSubmenuOpen((open) => !open); }}
                                       >
-                                        <Tag size={12} weight="Outline" /> Label
+                                        <Tag size={12} weight="Outline" /> {t('Label')}
                                         <span className="context-menu-submenu-arrow"><ChevronDown size={12} weight="Outline" /></span>
                                       </button>
                                       {labelSubmenuOpen && (
@@ -505,7 +525,7 @@ export default function SidebarFolders({
                                                 setProfileContextMenu(null);
                                               }}
                                             >
-                                              <span className="context-menu-face">{LABEL_FACE[id]}</span> {name}
+                                              <span className="context-menu-face">{LABEL_FACE[id]}</span> {t(name)}
                                             </button>
                                           ))}
                                         </div>
@@ -519,7 +539,7 @@ export default function SidebarFolders({
                                            setProfileContextMenu(null);
                                          }}
                                        >
-                                         <><FolderConnect size={12} weight="Outline" /> Open directory</>
+                                         <><FolderConnect size={12} weight="Outline" /> {t('Open directory')}</>
                                        </button>
                                      )}
                                      {((profile.fcInfo?.ig?.length ?? 0) > 0 || (profile.fcInfo?.x?.length ?? 0) > 0 || (profile.fcInfo?.tiktok?.length ?? 0) > 0 || (profile.fcInfo?.sc?.length ?? 0) > 0) && (
@@ -527,7 +547,7 @@ export default function SidebarFolders({
                                          className="context-menu-item"
                                          onClick={() => { setCharacterInfoProfile(profile); setProfileContextMenu(null); }}
                                        >
-                                          <><Bookmarks size={12} weight="Outline" /> Character info</>
+                                          <><Bookmarks size={12} weight="Outline" /> {t('Character info')}</>
                                       </button>
                                     )}
                                     {onEditProfile && profile.locked === false && (
@@ -535,7 +555,7 @@ export default function SidebarFolders({
                                         className="context-menu-item"
                                         onClick={() => { onEditProfile(profile); setProfileContextMenu(null); }}
                                       >
-                                        <><Pen size={12} /> Edit</>
+                                        <><Pen size={12} /> {t('Edit')}</>
                                       </button>
                                     )}
                                     {onDeleteProfile && profile.locked === false && (
@@ -543,7 +563,7 @@ export default function SidebarFolders({
                                         className="context-menu-item context-menu-delete"
                                         onClick={() => { setProfileToDelete(profile); setProfileContextMenu(null); }}
                                       >
-                                        <><Trash size={12} /> Delete</>
+                                        <><Trash size={12} /> {t('Delete')}</>
                                       </button>
                                     )}
                                     {onMoveProfileToFolder && folders.length > 0 && (
@@ -554,7 +574,7 @@ export default function SidebarFolders({
                                           onClick={(e) => { e.stopPropagation(); setMoveSectionExpanded(p => !p); }}
                                        >
                                          <span className={`context-menu-section-arrow${moveSectionExpanded ? ' expanded' : ''}`}><ChevronDown size={12} weight="Outline" /></span>
-                                         Move to
+                                         {t('Move to')}
                                        </button>
                                        {moveSectionExpanded && (
                                          <div className="context-menu-move-items">
@@ -583,9 +603,9 @@ export default function SidebarFolders({
                      </div>
                    )}
                 </div>
-                 </>
+                 </React.Fragment>
                ) : null;
-             })()}
+             })}
 
          {/* Folders - mostrar todas, pero solo expandir si tienen profiles activos */}
          {folders.map((folder) => {
@@ -616,7 +636,7 @@ export default function SidebarFolders({
                       e.stopPropagation();
                       onToggleFolder(folder.id);
                     }}
-                    title={isExpanded ? 'Collapse' : 'Expand'}
+                    title={isExpanded ? t('Collapse') : t('Expand')}
                     disabled={allProfileCount === 0}
                     style={{ visibility: allProfileCount === 0 ? 'hidden' : 'visible' }}
                   >
@@ -677,7 +697,7 @@ export default function SidebarFolders({
                      <button
                        className="btn-folder-menu"
                        onClick={(e) => openFolderContextMenu(e, folder.id)}
-                       aria-label="Folder options"
+                       aria-label={t('Folder options')}
                      >
                        ⋮
                      </button>
@@ -764,6 +784,7 @@ export default function SidebarFolders({
                          >
                              <ProfileAvatarIcon profile={profile} />
                               <span className="profile-label">{profile.name}</span>
+                            <NotificationBadge profile={profile} />
 
                                {/* Profile Context Menu - Rendered via Portal */}
                                {isProfileContextOpen && createPortal(
@@ -782,7 +803,7 @@ export default function SidebarFolders({
                                     }}
                                     onClick={(e) => e.stopPropagation()}
                                     >
-                                      <div className="context-menu-label">Profile</div>
+                                      <div className="context-menu-label">{t('Profile')}</div>
                                       {!isBrowserActive ? (
                                        <button
                                         onClick={() => {
@@ -791,7 +812,7 @@ export default function SidebarFolders({
                                        }}
                                        className="context-menu-item"
                                       >
-                                        <><Globe size={12} /> Open</>
+                                        <><Globe size={12} /> {t('Open')}</>
                                        </button>
                                     ) : (
                                       <button
@@ -801,7 +822,7 @@ export default function SidebarFolders({
                                          }}
                                          className="context-menu-item"
                                        >
-                                         <><X size={12} /> Close</>
+                                         <><X size={12} /> {t('Close')}</>
                                       </button>
                                     )}
                                     {onToggleStar && profile.locked === false && (
@@ -809,7 +830,7 @@ export default function SidebarFolders({
                                         className="context-menu-item"
                                         onClick={() => { onToggleStar(profile.id); setProfileContextMenu(null); }}
                                       >
-                                        {profile.starred ? <><Star size={12} weight="Filled" /> Remove favorite</> : <><Star size={12} weight="Outline" /> Add favorite</>}
+                                        {profile.starred ? <><Star size={12} weight="Filled" /> {t('Remove favorite')}</> : <><Star size={12} weight="Outline" /> {t('Add favorite')}</>}
                                       </button>
                                     )}
                                     <div
@@ -821,7 +842,7 @@ export default function SidebarFolders({
                                         className="context-menu-item context-menu-submenu-trigger"
                                         onClick={(e) => { e.stopPropagation(); setLabelSubmenuOpen((open) => !open); }}
                                       >
-                                        <Tag size={12} weight="Outline" /> Label
+                                        <Tag size={12} weight="Outline" /> {t('Label')}
                                         <span className="context-menu-submenu-arrow"><ChevronDown size={12} weight="Outline" /></span>
                                       </button>
                                       {labelSubmenuOpen && (
@@ -837,7 +858,7 @@ export default function SidebarFolders({
                                                 setProfileContextMenu(null);
                                               }}
                                             >
-                                              <span className="context-menu-face">{LABEL_FACE[id]}</span> {name}
+                                              <span className="context-menu-face">{LABEL_FACE[id]}</span> {t(name)}
                                             </button>
                                           ))}
                                         </div>
@@ -851,7 +872,7 @@ export default function SidebarFolders({
                                            setProfileContextMenu(null);
                                          }}
                                        >
-                                         <><FolderConnect size={12} weight="Outline" /> Open directory</>
+                                         <><FolderConnect size={12} weight="Outline" /> {t('Open directory')}</>
                                        </button>
                                      )}
                                      {((profile.fcInfo?.ig?.length ?? 0) > 0 || (profile.fcInfo?.x?.length ?? 0) > 0 || (profile.fcInfo?.tiktok?.length ?? 0) > 0 || (profile.fcInfo?.sc?.length ?? 0) > 0) && (
@@ -859,7 +880,7 @@ export default function SidebarFolders({
                                          className="context-menu-item"
                                          onClick={() => { setCharacterInfoProfile(profile); setProfileContextMenu(null); }}
                                        >
-                                         <><Bookmarks size={12} weight="Outline" /> Character info</>
+                                         <><Bookmarks size={12} weight="Outline" /> {t('Character info')}</>
                                       </button>
                                     )}
                                     {onEditProfile && profile.locked === false && (
@@ -867,7 +888,7 @@ export default function SidebarFolders({
                                        className="context-menu-item"
                                        onClick={() => { onEditProfile(profile); setProfileContextMenu(null); }}
                                      >
-                                       <><Pen size={12} /> Edit</>
+                                       <><Pen size={12} /> {t('Edit')}</>
                                      </button>
                                    )}
                                     {onDeleteProfile && profile.locked === false && (
@@ -875,7 +896,7 @@ export default function SidebarFolders({
                                         className="context-menu-item context-menu-delete"
                                         onClick={() => { setProfileToDelete(profile); setProfileContextMenu(null); }}
                                       >
-                                        <><Trash size={12} /> Delete</>
+                                        <><Trash size={12} /> {t('Delete')}</>
                                      </button>
                                    )}
                                   {onMoveProfileToFolder && folders.length > 0 && (
@@ -886,7 +907,7 @@ export default function SidebarFolders({
                                       onClick={(e) => { e.stopPropagation(); setMoveSectionExpanded(p => !p); }}
                                     >
                                       <span className={`context-menu-section-arrow${moveSectionExpanded ? ' expanded' : ''}`}><ChevronDown size={12} weight="Outline" /></span>
-                                      Move to
+                                      {t('Move to')}
                                     </button>
                                     {moveSectionExpanded && (
                                       <>
@@ -897,7 +918,7 @@ export default function SidebarFolders({
                                             setProfileContextMenu(null);
                                           }}
                                         >
-                                             <Pin size={14} weight="Filled" /> OTHERS
+                                             <Pin size={14} weight="Filled" /> {profile.sharedFrom ? 'SHARED' : 'OTHERS'}
                                          </button>
                                          <div className="context-menu-move-items">
                                            {folders.filter((f) => f.id !== folder.id).map((f) => (
@@ -948,24 +969,22 @@ export default function SidebarFolders({
           >
             {onCreateProfile && (
               <>
-                <div className="context-menu-label">Profiles</div>
+                <div className="context-menu-label">{t('Profiles')}</div>
                 <button
                   className="context-menu-item"
                   onClick={() => {
-                    const folderId = showContextMenu === 'ungrouped' ? undefined : (showContextMenu ?? undefined);
+                    const folderId = isUnfiledGroup(showContextMenu) ? undefined : (showContextMenu ?? undefined);
                     onCreateProfile(folderId);
                     setShowContextMenu(null);
                   }}
                 >
-                   <><Plus size={14} /> New Profile</>
+                   <><Plus size={14} /> {t('New Profile')}</>
                 </button>
               </>
             )}
             {onOpenAllInBrowser && (() => {
               const folderId = showContextMenu;
-              const folderProfiles = folderId === 'ungrouped' 
-                ? profiles.filter(p => !p.folderId)
-                : profiles.filter(p => p.folderId === folderId);
+              const folderProfiles = profiles.filter(p => inFolder(p, folderId));
               // Only show if folder has profiles AND not all are active
               const hasProfiles = folderProfiles.length > 0;
               const allActive = hasProfiles && folderProfiles.every(p =>
@@ -981,15 +1000,13 @@ export default function SidebarFolders({
                      }
                    }}
                  >
-                      <><Globe size={14} /> Open All</>
+                      <><Globe size={14} /> {t('Open All')}</>
                  </button>
                ) : null;
             })()}
                {onCloseAll && (() => {
                  const folderId = showContextMenu;
-                 const folderProfiles = folderId === 'ungrouped'
-                   ? profiles.filter(p => !p.folderId)
-                   : profiles.filter(p => p.folderId === folderId);
+                 const folderProfiles = profiles.filter(p => inFolder(p, folderId));
                  // Only show if folder has profiles AND all are active
                  const hasProfiles = folderProfiles.length > 0;
                  const allActive = hasProfiles && folderProfiles.every(p =>
@@ -1012,13 +1029,13 @@ export default function SidebarFolders({
                       }
                     }}
                   >
-                     <><X size={12} /> Close All</>
+                     <><X size={12} /> {t('Close All')}</>
                   </button>
                  ) : null;
                 })()}
-            {showContextMenu !== 'ungrouped' && (
+            {!isUnfiledGroup(showContextMenu) && (
               <>
-                <div className="context-menu-label">Folder</div>
+                <div className="context-menu-label">{t('Folder')}</div>
                 {(() => {
                   const folder = folders.find((f) => f.id === showContextMenu);
                   if (!folder) return null;
@@ -1032,7 +1049,7 @@ export default function SidebarFolders({
                         className="context-menu-item context-menu-submenu-trigger"
                         onClick={(e) => { e.stopPropagation(); setLabelSubmenuOpen((open) => !open); }}
                       >
-                        <Tag size={12} weight="Outline" /> Label
+                        <Tag size={12} weight="Outline" /> {t('Label')}
                         <span className="context-menu-submenu-arrow"><ChevronDown size={12} weight="Outline" /></span>
                       </button>
                       {labelSubmenuOpen && (
@@ -1051,7 +1068,7 @@ export default function SidebarFolders({
                                 setShowContextMenu(null);
                               }}
                             >
-                              <span className="context-menu-face">{LABEL_FACE[id]}</span> {name}
+                              <span className="context-menu-face">{LABEL_FACE[id]}</span> {t(name)}
                             </button>
                           ))}
                         </div>
@@ -1069,7 +1086,7 @@ export default function SidebarFolders({
                     }
                   }}
                 >
-                   <><Pen size={12} /> Edit</>
+                   <><Pen size={12} /> {t('Edit')}</>
                 </button>
                 <button
                   className="context-menu-item context-menu-delete"
@@ -1079,7 +1096,7 @@ export default function SidebarFolders({
                     }
                   }}
                 >
-                   <><Trash size={12} /> Delete</>
+                   <><Trash size={12} /> {t('Delete')}</>
                 </button>
               </>
              )}
@@ -1088,14 +1105,14 @@ export default function SidebarFolders({
 
         {folders.length === 0 && hiddenFolderCount > 0 && (
          <div className="sidebar-empty">
-           <p>{hiddenFolderCount === 1 ? '1 folder is' : `${hiddenFolderCount} folders are`} hidden by the label filter</p>
+           <p>{hiddenFolderCount === 1 ? t('1 folder is hidden by the label filter') : t('{count} folders are hidden by the label filter', { count: hiddenFolderCount })}</p>
          </div>
        )}
         {folders.length === 0 && hiddenFolderCount === 0 && (
          <div className="sidebar-empty">
-           <p>No folders yet</p>
+           <p>{t('No folders yet')}</p>
            <button className="btn-primary-small" onClick={onCreateFolder}>
-             Create Folder
+             {t('Create Folder')}
            </button>
          </div>
        )}
@@ -1107,12 +1124,12 @@ export default function SidebarFolders({
             style={{ left: `${headerMenuPos.x}px`, top: `${headerMenuPos.y}px` }}
             ref={(el) => { headerMenuRef.current = el; }}
           >
-            <div className="context-menu-label">FOLDERS</div>
+            <div className="context-menu-label">{t('FOLDERS')}</div>
             <button
               className="context-menu-item"
               onClick={() => { setShowHeaderMenu(false); onCreateFolder(); }}
             >
-              + Add folder
+              {t('+ Add folder')}
             </button>
           </div>,
           document.body
@@ -1121,7 +1138,7 @@ export default function SidebarFolders({
         {/* Delete Profile Confirmation Modal */}
         {folderToDelete && (
           <DeleteConfirmModal
-            title="Delete Folder"
+            title={t('Delete Folder')}
             itemName={folderToDelete.name}
             onConfirm={() => { onDeleteFolder(folderToDelete.id); setFolderToDelete(null); }}
             onCancel={() => setFolderToDelete(null)}
@@ -1129,7 +1146,7 @@ export default function SidebarFolders({
         )}
         {profileToDelete && (
           <DeleteConfirmModal
-            title="Delete Profile"
+            title={t('Delete Profile')}
             itemName={profileToDelete.name}
             onConfirm={() => { onDeleteProfile?.(profileToDelete.id); setProfileToDelete(null); }}
             onCancel={() => setProfileToDelete(null)}

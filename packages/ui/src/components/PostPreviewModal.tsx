@@ -5,6 +5,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'reicon-react';
+import { useT } from '../i18n';
 import { useModalClose } from '../hooks/useModalClose';
 import './PostPreviewModal.css';
 
@@ -17,14 +18,15 @@ interface PostPreviewModalProps {
 }
 
 export default function PostPreviewModal({ text, images = [], fontSize, onClose }: PostPreviewModalProps) {
+  const t = useT();
   const modalRef = useModalClose({ onClose });
 
   return createPortal(
     <div className="ppm-overlay">
-      <div className="ppm-modal" ref={modalRef} role="dialog" aria-modal="true" aria-label="Text preview">
+      <div className="ppm-modal" ref={modalRef} role="dialog" aria-modal="true" aria-label={t('Text preview')}>
         <div className="ppm-header">
-          <h3>Preview</h3>
-          <button type="button" className="ppm-close" onClick={onClose} aria-label="Close preview" title="Close">
+          <h3>{t('Preview')}</h3>
+          <button type="button" className="ppm-close" onClick={onClose} aria-label={t('Close preview')} title={t('Close')}>
             <X size={14} />
           </button>
         </div>
@@ -37,7 +39,7 @@ export default function PostPreviewModal({ text, images = [], fontSize, onClose 
             </div>
           )}
           <div className="ppm-text" style={{ fontSize: `${fontSize}px` }}>
-            {text.trim() ? text : <span className="ppm-empty">There is no text to preview yet.</span>}
+            {text.trim() ? text : <span className="ppm-empty">{t('There is no text to preview yet.')}</span>}
           </div>
         </div>
       </div>

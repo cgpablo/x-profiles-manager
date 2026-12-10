@@ -41,6 +41,7 @@ class PostTask(
 class Tab(var gecko: GeckoSession?, var url: String) {
     var title: String = ""
     var canGoBack: Boolean = false
+    var canGoForward: Boolean = false
     var lastActive: Long = System.currentTimeMillis()
 }
 
@@ -65,7 +66,9 @@ class ProfileSession(
     fun allGeckos(): List<GeckoSession> = listOf(gecko) + tabs.mapNotNull { it.gecko }
 
     var lastUrl: String = ""
+    var title: String = ""
     var canGoBack: Boolean = false
+    var canGoForward: Boolean = false
     var loginTask: LoginTask? = null
     var postTask: PostTask? = null
     var pin: String? = null
@@ -77,6 +80,13 @@ class ProfileSession(
         get() = directoryEntry()?.password ?: field
     var chatPin: String? = null
         get() = directoryEntry()?.pin ?: field
+
+    /** Notificaciones pendientes de X en este perfil: la suma de las de sus pestañas, según el título que pone X. */
+    fun notifications(): Int = XUrls.badgeFromTitle(title) + tabs.sumOf { XUrls.badgeFromTitle(it.title) }
+
+    /** Hay una página de X ya cargada: antes de eso el título es provisional y el número no es fiable. */
+    fun notificationsSettled(): Boolean =
+        (XUrls.isX(lastUrl) && title.isNotEmpty()) || tabs.any { XUrls.isX(it.url) && it.title.isNotEmpty() }
 
     private fun directoryEntry() = ProfileDirectory.entries.firstOrNull { it.id == profileId }
 }

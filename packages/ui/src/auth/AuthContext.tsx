@@ -24,6 +24,7 @@ import { DATA_SYNCED_EVENT } from '../dataEvents';
 import { resizeImage } from '../imageResize';
 import LoginScreen from '../components/LoginScreen';
 import AccountSwitchPrompt from '../components/AccountSwitchPrompt';
+import { t } from '../i18n';
 
 /**
  * Cifrado extremo a extremo de contraseñas y correos:
@@ -299,7 +300,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const requireRow = async (): Promise<UserKeysRow> => {
     const row = keysRowRef.current ?? (userId ? await fetchUserKeys(userId) : null);
-    if (!row) throw new Error('Esta cuenta no tiene el cifrado configurado');
+    if (!row) throw new Error(t('This account does not have encryption set up'));
     keysRowRef.current = row;
     return row;
   };
@@ -309,7 +310,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       state: encryptionState,
       persisted,
       enable: async (passphrase) => {
-        if (!userId) throw new Error('No hay sesión iniciada');
+        if (!userId) throw new Error(t('You are not signed in'));
         const created = await setupEncryption(userId, passphrase);
         keysRowRef.current = await fetchUserKeys(userId);
         await storeDek(created.dek);

@@ -12,7 +12,7 @@
 
 .panel-header {
    box-sizing: border-box;
-   min-height: 65px; /* mismo alto que los botones de la barra lateral (p. ej. DASHBOARD), aunque no haya botones */
+   min-height: 49px; /* mismo alto que los botones de la barra lateral (p. ej. DASHBOARD), aunque no haya botones */
    display: flex;
    justify-content: space-between;
    align-items: center;

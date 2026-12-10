@@ -47,8 +47,17 @@ async function boot(): Promise<void> {
         ...(pin ? { pin } : {}),
       };
     },
-    () => ({ profiles: data.profiles.getAll(), folders: data.folders.getAll() })
+    () => {
+      // Enlaces externos del gestor: solo los visibles, y ninguno si la sección está oculta
+      const prefs = data.settings.get().platformPreferences;
+      const links = prefs?.showExternalLinks === false ? [] : (prefs?.sidebarLinks ?? []).filter((l) => l.visible);
+      return { profiles: data.profiles.getAll(), folders: data.folders.getAll(), links };
+    }
   );
+  // Las notificaciones que ve el navegador se guardan en el perfil y se sincronizan con el resto de dispositivos
+  launcher.onNotifications = (profileId, count) => {
+    data.profiles.setNotifications(profileId, count, Date.now());
+  };
   launcher.loadProfiles(data.profiles.getAll());
   const backend = createBackend(data, launcher, deps);
   window.platformAPI = createMobilePlatformApi(backend, new MobileFiles());

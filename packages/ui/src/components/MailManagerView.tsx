@@ -17,6 +17,8 @@ import CreateFolderModal from './CreateFolderModal';
 import EditFolderModal from './EditFolderModal';
 import './MailManagerView.css';
 import './ProfilesPanel.css';
+import { inFolder } from '../folderGroups';
+import { useT } from '../i18n';
 
 interface MailEntry {
   id: string;
@@ -77,6 +79,7 @@ export default function MailManagerView({
   onFoldersChange,
   isActive = true,
 }: MailManagerViewProps) {
+  const t = useT();
   const [entries, setEntries] = useState<MailEntry[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [editingEntry, setEditingEntry] = useState<MailEntry | null>(null);
@@ -153,7 +156,7 @@ export default function MailManagerView({
   };
 
   const handleOpenAllInBrowser = async (folderId: string) => {
-    const folderProfiles = profiles.filter(p => p.folderId === folderId || (folderId === 'ungrouped' && !p.folderId));
+    const folderProfiles = profiles.filter(p => inFolder(p, folderId));
     for (const profile of folderProfiles) {
       try {
         await platformAPI.launcher.launch(profile.id, 'https://x.com');
@@ -165,7 +168,7 @@ export default function MailManagerView({
 
   const handleCloseAllInFolder = async (folderId: string | null) => {
     if (!folderId || typeof folderId !== 'string') return;
-    const folderProfiles = profiles.filter(p => p.folderId === folderId || (folderId === 'ungrouped' && !p.folderId));
+    const folderProfiles = profiles.filter(p => inFolder(p, folderId));
     for (const profile of folderProfiles) {
       if (activeStatuses.get(profile.id)) {
         try {
@@ -268,14 +271,14 @@ export default function MailManagerView({
       <div className="mm-content">
         <div className="panel-header">
           <div className="panel-header-content">
-            <h2 className="mm-title">Mail Manager</h2>
+            <h2 className="mm-title">{t('Mail Manager')}</h2>
             <button
               className="panel-header-btn btn-pm-new"
               onClick={() => {
                 setEditingEntry(null);
                 setShowModal(true);
               }}
-              title="New Mail"
+              title={t('New Mail')}
             >
               +
             </button>
@@ -286,11 +289,11 @@ export default function MailManagerView({
 
         {loading ? (
           <div className="mm-empty">
-            <p>Loading...</p>
+            <p>{t('Loading...')}</p>
           </div>
         ) : entries.length === 0 ? (
           <div className="mm-empty">
-            <p>No emails saved yet. Click "+" to add one.</p>
+            <p>{t('No emails saved yet. Click "+" to add one.')}</p>
           </div>
         ) : (
           <div className="mm-list">
@@ -303,15 +306,15 @@ export default function MailManagerView({
                       <span
                         className={`mm-entry-name-text mm-entry-email-copyable${copiedId === entry.id ? ' mm-entry-email-copied' : ''}`}
                         onClick={() => handleCopyEmail(entry)}
-                        title="Click to copy"
+                        title={t('Click to copy')}
                       >
-                        {copiedId === entry.id ? 'Copied!' : entry.email}
+                        {copiedId === entry.id ? t('Copied!') : entry.email}
                       </span>
                       <span className="mm-entry-count">{linked.length}</span>
                     </div>
                     <div className="mm-entry-profiles">
                       {linked.length === 0 ? (
-                        <span className="mm-entry-no-profiles">No profiles linked</span>
+                        <span className="mm-entry-no-profiles">{t('No profiles linked')}</span>
                       ) : (
                         linked.map((p) => (
                           <ProfileAvatar
@@ -328,7 +331,7 @@ export default function MailManagerView({
                   <div className="mm-entry-actions">
                     <button
                       className="btn-mm-action btn-mm-edit"
-                      title="Edit"
+                      title={t('Edit')}
                       onClick={() => {
                         setEditingEntry(entry);
                         setShowModal(true);
@@ -338,7 +341,7 @@ export default function MailManagerView({
                     </button>
                     <button
                       className="btn-mm-action btn-mm-delete"
-                      title="Delete"
+                      title={t('Delete')}
                       onClick={() => handleDelete(entry.id)}
                     >
                       <Trash size={14} weight="Outline" />

@@ -5,6 +5,7 @@
 import React, { useMemo, useState } from 'react';
 import { X } from 'reicon-react';
 import type { BackupInspection, BrowserProfile, ProfileFolder } from '@xpm/core';
+import { useT } from '../i18n';
 import { useModalClose } from '../hooks/useModalClose';
 import './CreateProfileModal.css';
 import './BackupSelectionModal.css';
@@ -36,6 +37,7 @@ const ORIGINAL = 'original';
 const UNGROUPED = 'ungrouped';
 
 export default function BackupSelectionModal(props: BackupSelectionModalProps) {
+  const t = useT();
   const { folders, busy = false, onCancel } = props;
   const modalRef = useModalClose({ onClose: onCancel, isOpen: !busy });
 
@@ -64,10 +66,10 @@ export default function BackupSelectionModal(props: BackupSelectionModalProps) {
     }));
     const ungrouped = profiles.filter(p => !p.folderId || !folderIds.has(p.folderId));
     if (ungrouped.length > 0) {
-      result.push({ key: 'ungrouped', name: 'Ungrouped', color: '', profiles: ungrouped });
+      result.push({ key: 'ungrouped', name: t('Ungrouped'), color: '', profiles: ungrouped });
     }
     return result;
-  }, [sortedFolders, profiles, folderIds]);
+  }, [sortedFolders, profiles, folderIds, t]);
 
   const toggleProfile = (profileId: string) => {
     setSelected(prev => {
@@ -116,7 +118,7 @@ export default function BackupSelectionModal(props: BackupSelectionModalProps) {
     <div className="modal-overlay">
       <div className="modal-content backup-select-modal" ref={modalRef}>
         <div className="modal-header">
-          <h2>{isExport ? 'Export Selection' : 'Import Profiles'}</h2>
+          <h2>{isExport ? t('Export Selection') : t('Import Profiles')}</h2>
           <button className="modal-close" onClick={onCancel} disabled={busy}><X size={14} /></button>
         </div>
 
@@ -124,13 +126,13 @@ export default function BackupSelectionModal(props: BackupSelectionModalProps) {
           {isExport ? (
             <>
               <div className="backup-select-toolbar">
-                <span>{selected.size} of {profiles.length} selected</span>
+                <span>{t('{selected} of {total} selected', { selected: selected.size, total: profiles.length })}</span>
                 <button className="backup-select-link" onClick={toggleAll} disabled={profiles.length === 0}>
-                  {selected.size === profiles.length && profiles.length > 0 ? 'Deselect all' : 'Select all'}
+                  {selected.size === profiles.length && profiles.length > 0 ? t('Deselect all') : t('Select all')}
                 </button>
               </div>
 
-              {groups.length === 0 && <p className="backup-select-empty">No profiles to export.</p>}
+              {groups.length === 0 && <p className="backup-select-empty">{t('No profiles to export.')}</p>}
 
               <div className="backup-select-list">
                 {groups.map(group => {
@@ -162,7 +164,7 @@ export default function BackupSelectionModal(props: BackupSelectionModalProps) {
                             <span>{profile.name}</span>
                           </label>
                         ))}
-                        {group.profiles.length === 0 && <small className="backup-select-empty">No profiles</small>}
+                        {group.profiles.length === 0 && <small className="backup-select-empty">{t('No profiles')}</small>}
                       </div>
                     </div>
                   );
@@ -170,42 +172,42 @@ export default function BackupSelectionModal(props: BackupSelectionModalProps) {
               </div>
 
               <div className="backup-select-options">
-                <strong>Also export</strong>
+                <strong>{t('Also export')}</strong>
                 <label className="backup-select-item">
                   <input type="checkbox" checked={options.includePasswords} onChange={() => toggleOption('includePasswords')} />
-                  <span>Passwords linked to the selected profiles</span>
+                  <span>{t('Passwords linked to the selected profiles')}</span>
                 </label>
                 <label className="backup-select-item">
                   <input type="checkbox" checked={options.includeMails} onChange={() => toggleOption('includeMails')} />
-                  <span>Mails linked to the selected profiles</span>
+                  <span>{t('Mails linked to the selected profiles')}</span>
                 </label>
                 <label className="backup-select-item">
                   <input type="checkbox" checked={options.includeCharacterHub} onChange={() => toggleOption('includeCharacterHub')} />
-                  <span>Character Hub data</span>
+                  <span>{t('Character Hub data')}</span>
                 </label>
               </div>
             </>
           ) : (
             <>
               <p>
-                This backup contains <strong>{props.inspection.profiles.length}</strong> profile(s)
-                {props.inspection.passwordCount > 0 && <>, {props.inspection.passwordCount} password(s)</>}
-                {props.inspection.mailCount > 0 && <>, {props.inspection.mailCount} mail(s)</>}.
-                Profiles that already exist will be skipped.
+                {t('This backup contains')} <strong>{props.inspection.profiles.length}</strong> {t('profile(s)')}
+                {props.inspection.passwordCount > 0 && <>, {t('{count} password(s)', { count: props.inspection.passwordCount })}</>}
+                {props.inspection.mailCount > 0 && <>, {t('{count} mail(s)', { count: props.inspection.mailCount })}</>}.{' '}
+                {t('Profiles that already exist will be skipped.')}
               </p>
-              <p>Where do you want to import them?</p>
+              <p>{t('Where do you want to import them?')}</p>
 
               <div className="backup-select-list">
                 <div className="backup-select-group">
                   <label className="backup-select-item">
                     <input type="radio" name="import-destination" checked={destination === ORIGINAL} onChange={() => setDestination(ORIGINAL)} />
-                    <span>Original folder (keep each profile's folder)</span>
+                    <span>{t("Original folder (keep each profile's folder)")}</span>
                   </label>
                 </div>
                 <div className="backup-select-group">
                   <label className="backup-select-item">
                     <input type="radio" name="import-destination" checked={destination === UNGROUPED} onChange={() => setDestination(UNGROUPED)} />
-                    <span>Ungrouped</span>
+                    <span>{t('Ungrouped')}</span>
                   </label>
                 </div>
                 {sortedFolders.map(folder => (
@@ -224,14 +226,14 @@ export default function BackupSelectionModal(props: BackupSelectionModalProps) {
 
         <div className="modal-footer">
           <button className="btn-secondary" onClick={onCancel} disabled={busy}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button
             className="btn-primary"
             onClick={handleAccept}
             disabled={busy || (isExport && selected.size === 0)}
           >
-            {busy ? (isExport ? 'Exporting...' : 'Importing...') : 'Accept'}
+            {busy ? (isExport ? t('Exporting...') : t('Importing...')) : t('Accept')}
           </button>
         </div>
       </div>

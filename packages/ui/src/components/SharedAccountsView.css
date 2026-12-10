@@ -1,0 +1,47 @@
+/**
+ * SharedAccountsView CSS
+ */
+
+.sa-container {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  height: 100%;
+}
+
+.sa-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sa-content .panel-header {
+  padding-top: 1rem;
+}
+
+.sa-title {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0;
+  white-space: nowrap;
+  flex-shrink: 0;
+  text-transform: uppercase;
+}
+
+.sa-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem 1.5rem;
+}
+
+.sa-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.sa-body > .settings-section {
+  margin: 0;
+}

@@ -177,3 +177,87 @@
 .account-popover-note-info {
   color: var(--info-text, #60a5fa);
 }
+
+.account-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.account-bell-btn {
+  color: var(--text-secondary);
+}
+
+/* Mismo contenedor que el menú del avatar (fondo, borde y esquinas de .account-popover) */
+.account-notifications {
+  min-width: 17rem;
+  padding: 0.85rem;
+}
+
+.account-notification {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  background: var(--bg-tertiary);
+  border: none;
+  border-left: 3px solid var(--primary);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  text-align: left;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.account-notification:hover {
+  color: var(--text-primary);
+}
+
+.account-notification-empty {
+  cursor: default;
+}
+
+.account-notification + .account-notification {
+  margin-top: 6px;
+}
+
+/* Perfil con notificaciones pendientes: su nombre y el círculo rojo con el número */
+.account-notification-profile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: var(--text-primary);
+}
+
+.account-notification-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Título de cada grupo de avisos de la campanita (perfiles compartidos, notificaciones de perfil) */
+.account-notification-section {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 14px 0 8px;
+  padding: 0 0.3rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.account-notification-section:first-child {
+  margin-top: 0;
+}
+
+.account-notification-profile {
+  padding: 0.7rem 0.85rem;
+}

@@ -19,12 +19,16 @@ export interface ProfileBrowserPlugin {
   close(options: { profileId: string }): Promise<{ closed: boolean }>;
   closeAll(): Promise<{ count: number }>;
   getActive(): Promise<{ profileIds: string[] }>;
+  /** Notificaciones pendientes (el número del título de X) de los perfiles abiertos con una página de X cargada. */
+  getNotifications(): Promise<{ counts: Record<string, number> }>;
   syncProfiles(options: {
     profiles: Array<{
       id: string;
       name: string;
       color?: string;
       starred?: boolean;
+      /** Notificaciones recientes guardadas, para el panel del navegador */
+      badge?: number;
       account?: string;
       folderId?: string;
       /** Solo en memoria nativa */
@@ -33,6 +37,8 @@ export interface ProfileBrowserPlugin {
       pin?: string;
     }>;
     folders: Array<{ id: string; name: string; color?: string }>;
+    /** Enlaces externos del gestor (solo los visibles) */
+    links?: Array<{ id: string; label: string; url: string }>;
   }): Promise<void>;
   updateProfile(options: ProfileInfo): Promise<void>;
   isLoggedIn(options: { profileId: string }): Promise<{ value: boolean }>;

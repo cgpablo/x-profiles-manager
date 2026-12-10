@@ -39,10 +39,21 @@ object BrowserEngine {
         controller.update(ext).accept(
             { updated ->
                 // Sin actualización disponible, Gecko devuelve null
-                val target = updated ?: ext
-                if (updated != null) ExtensionBridge.bind(updated)
-                Log.i(TAG, "Control Panel update check: ${target.metaData.version}, updated=${updated != null}")
-                onDone?.invoke(target.metaData.version)
+                if (updated == null) {
+                    Log.i(TAG, "Control Panel update check: ${ext.metaData.version}, updated=false")
+                    onDone?.invoke(ext.metaData.version)
+                    return@accept
+                }
+                // Como en install(), el objeto de update() llega sin opciones ni acción: se pide de nuevo a list()
+                controller.list().accept(
+                    { all ->
+                        val fresh = all?.firstOrNull { it.id == CONTROL_PANEL_ID } ?: updated
+                        ExtensionBridge.bind(fresh)
+                        Log.i(TAG, "Control Panel update check: ${fresh.metaData.version}, updated=true")
+                        onDone?.invoke(fresh.metaData.version)
+                    },
+                    { err -> Log.e(TAG, "extension list failed after update", err); onDone?.invoke(updated.metaData.version) }
+                )
             },
             { err -> Log.e(TAG, "Control Panel update failed", err); onDone?.invoke(null) }
         )

@@ -17,6 +17,8 @@ import CreateFolderModal from './CreateFolderModal';
 import EditFolderModal from './EditFolderModal';
 import './PasswordManagerView.css';
 import './ProfilesPanel.css';
+import { inFolder } from '../folderGroups';
+import { useT } from '../i18n';
 
 interface PasswordEntry {
   id: string;
@@ -77,6 +79,7 @@ export default function PasswordManagerView({
   onFoldersChange,
   isActive = true,
 }: PasswordManagerViewProps) {
+  const t = useT();
   const [entries, setEntries] = useState<PasswordEntry[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [editingEntry, setEditingEntry] = useState<PasswordEntry | null>(null);
@@ -146,7 +149,7 @@ export default function PasswordManagerView({
   };
 
   const handleOpenAllInBrowser = async (folderId: string) => {
-    const folderProfiles = profiles.filter(p => p.folderId === folderId || (folderId === 'ungrouped' && !p.folderId));
+    const folderProfiles = profiles.filter(p => inFolder(p, folderId));
     for (const profile of folderProfiles) {
       try {
         await platformAPI.launcher.launch(profile.id, 'https://x.com');
@@ -158,7 +161,7 @@ export default function PasswordManagerView({
 
   const handleCloseAllInFolder = async (folderId: string | null) => {
     if (!folderId || typeof folderId !== 'string') return;
-    const folderProfiles = profiles.filter(p => p.folderId === folderId || (folderId === 'ungrouped' && !p.folderId));
+    const folderProfiles = profiles.filter(p => inFolder(p, folderId));
     for (const profile of folderProfiles) {
       if (activeStatuses.get(profile.id)) {
         try {
@@ -261,14 +264,14 @@ export default function PasswordManagerView({
       <div className="pw-manager-content">
         <div className="panel-header">
           <div className="panel-header-content">
-            <h2 className="pw-manager-title">Password Manager</h2>
+            <h2 className="pw-manager-title">{t('Password Manager')}</h2>
             <button
               className="panel-header-btn btn-pm-new"
               onClick={() => {
                 setEditingEntry(null);
                 setShowModal(true);
               }}
-              title="New Password"
+              title={t('New Password')}
             >
               +
             </button>
@@ -279,11 +282,11 @@ export default function PasswordManagerView({
 
         {loading ? (
           <div className="pw-manager-empty">
-            <p>Loading...</p>
+            <p>{t('Loading...')}</p>
           </div>
         ) : entries.length === 0 ? (
           <div className="pw-manager-empty">
-            <p>No passwords saved yet. Click "+ New Password" to add one.</p>
+            <p>{t('No passwords saved yet. Click "+ New Password" to add one.')}</p>
           </div>
         ) : (
           <div className="pw-manager-list">
@@ -298,7 +301,7 @@ export default function PasswordManagerView({
                     </div>
                     <div className="pw-entry-profiles">
                       {linked.length === 0 ? (
-                        <span className="pw-entry-no-profiles">No profiles linked</span>
+                        <span className="pw-entry-no-profiles">{t('No profiles linked')}</span>
                       ) : (
                         linked.map((p) => (
                           <ProfileAvatar
@@ -315,7 +318,7 @@ export default function PasswordManagerView({
                   <div className="pw-entry-actions">
                     <button
                       className="btn-pw-action btn-pw-edit"
-                      title="Edit"
+                      title={t('Edit')}
                       onClick={() => {
                         setEditingEntry(entry);
                         setShowModal(true);
@@ -325,7 +328,7 @@ export default function PasswordManagerView({
                     </button>
                     <button
                       className="btn-pw-action btn-pw-delete"
-                      title="Delete"
+                      title={t('Delete')}
                       onClick={() => handleDelete(entry.id)}
                     >
                       <Trash size={14} weight="Outline" />

@@ -49,7 +49,7 @@
   justify-content: space-between;
   align-items: center;
   /* right padding accounts for the 6px scrollbar gutter reserved in .folder-list */
-  padding: 0.75rem calc(1.5rem + 6px) 0.75rem 1rem;
+  padding: 0.5rem calc(1.5rem + 6px) 0.5rem 1rem;
   flex-shrink: 0;
 }
 
@@ -198,7 +198,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0.75rem 0.75rem;
+  padding: 0.5rem 0.75rem;
   margin: 0;
   border-radius: 6px;
   cursor: pointer;
@@ -359,7 +359,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0.5rem 0.75rem;
+  padding: 0.35rem 0.75rem;
   margin: 0;
   border-radius: 4px;
   cursor: pointer;

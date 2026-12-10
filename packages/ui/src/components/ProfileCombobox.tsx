@@ -5,6 +5,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import type { BrowserProfile } from '@xpm/core';
 import ProfileAvatar from './ProfileAvatar';
+import { useT } from '../i18n';
 import './ProfileCombobox.css';
 
 interface ProfileComboboxProps {
@@ -15,6 +16,7 @@ interface ProfileComboboxProps {
 }
 
 export default function ProfileCombobox({ profiles, activeStatuses, value, onChange }: ProfileComboboxProps) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [highlight, setHighlight] = useState(0);
@@ -31,11 +33,11 @@ export default function ProfileCombobox({ profiles, activeStatuses, value, onCha
       (p) => !q || p.name.toLowerCase().includes(q) || p.xAccount?.toLowerCase().includes(q)
     );
     return [
-      { key: 'online', label: 'Online', profiles: visible.filter((p) => activeStatuses.get(p.id)) },
-      { key: 'favorites', label: 'Favorites', profiles: visible.filter((p) => !activeStatuses.get(p.id) && p.starred) },
-      { key: 'others', label: 'Others', profiles: visible.filter((p) => !activeStatuses.get(p.id) && !p.starred) },
+      { key: 'online', label: t('Online'), profiles: visible.filter((p) => activeStatuses.get(p.id)) },
+      { key: 'favorites', label: t('Favorites'), profiles: visible.filter((p) => !activeStatuses.get(p.id) && p.starred) },
+      { key: 'others', label: t('Others'), profiles: visible.filter((p) => !activeStatuses.get(p.id) && !p.starred) },
     ].filter((g) => g.profiles.length > 0);
-  }, [profiles, activeStatuses, query]);
+  }, [profiles, activeStatuses, query, t]);
 
   const flat = useMemo(() => groups.flatMap((g) => g.profiles), [groups]);
 
@@ -99,7 +101,7 @@ export default function ProfileCombobox({ profiles, activeStatuses, value, onCha
           role="combobox"
           aria-expanded={open}
           aria-autocomplete="list"
-          placeholder={selected && !open ? selected.name : 'Search a profile...'}
+          placeholder={selected && !open ? selected.name : t('Search a profile...')}
           value={open ? query : selected ? selected.name : ''}
           onFocus={() => setOpen(true)}
           onChange={(e) => {
@@ -112,7 +114,7 @@ export default function ProfileCombobox({ profiles, activeStatuses, value, onCha
           <button
             type="button"
             className="pc-clear"
-            title="Clear"
+            title={t('Clear')}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               onChange(null);
@@ -127,7 +129,7 @@ export default function ProfileCombobox({ profiles, activeStatuses, value, onCha
       {open && (
         <div className="pc-list" role="listbox" ref={listRef}>
           {flat.length === 0 ? (
-            <div className="pc-empty">No profiles found.</div>
+            <div className="pc-empty">{t('No profiles found.')}</div>
           ) : (
             groups.map((group) => (
               <div key={group.key}>

@@ -5,6 +5,7 @@
  */
 
 import type { PlatformId } from '@xpm/core';
+import { t } from '../i18n';
 
 export const RELEASES_API = 'https://api.github.com/repos/cgpablo/x-profiles-manager/releases/latest';
 
@@ -65,7 +66,7 @@ export async function checkForUpdate(
   if (!installed) return null;
 
   const response = await fetchFn(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } });
-  if (!response.ok) throw new Error(`GitHub respondió ${response.status}`);
+  if (!response.ok) throw new Error(t('GitHub responded {status}', { status: response.status }));
   const release = (await response.json()) as GithubRelease;
   if (release.draft || release.prerelease) return null;
 

@@ -7,6 +7,7 @@ import { MIN_PASSPHRASE_LENGTH } from '@xpm/sync';
 import type { SyncStatus } from '@xpm/sync';
 import { useAuth } from '../auth/AuthContext';
 import { useCapabilities } from '../hooks/usePlatformAPI';
+import { useT } from '../i18n';
 import { describeStep, summarizeActivity, timeAgo } from '../syncLabels';
 import './EncryptionSection.css';
 
@@ -38,6 +39,7 @@ function PassphraseField({
   autoFocus?: boolean;
   showStrength?: boolean;
 }) {
+  const t = useT();
   const strength = strengthOf(value);
   return (
     <div className="setting-item" style={{ marginBottom: 0 }}>
@@ -55,7 +57,7 @@ function PassphraseField({
           <div className="encryption-strength" aria-hidden="true">
             <span style={{ width: `${strength.score * 100}%`, background: strength.color }} />
           </div>
-          <p className="encryption-hint">{strength.label}</p>
+          <p className="encryption-hint">{t(strength.label)}</p>
         </>
       )}
     </div>
@@ -81,6 +83,7 @@ function SyncProgress({
   idleLabel: string;
   onRetry?: () => void;
 }) {
+  const t = useT();
   const finished = status && status.state === 'idle' && (!since || (status.lastSyncedAt ?? 0) >= since);
   const summary = status ? summarizeActivity(status.lastActivity && (!since || status.lastActivity.at >= since) ? status.lastActivity : null) : '';
 
@@ -89,7 +92,7 @@ function SyncProgress({
       <div className="sync-progress" role="status">
         <div className="sync-progress-row">
           <Spinner />
-          <span>{status?.state === 'syncing' ? describeStep(status) : 'Starting…'}</span>
+          <span>{status?.state === 'syncing' ? describeStep(status) : t('Starting…')}</span>
         </div>
       </div>
     );
@@ -100,11 +103,11 @@ function SyncProgress({
       <div className="sync-progress sync-progress-error" role="alert">
         <div className="sync-progress-row">
           <span className="sync-progress-check">!</span>
-          <span>{status.state === 'offline' ? 'You are offline. It will sync when you reconnect.' : status.message}</span>
+          <span>{status.state === 'offline' ? t('You are offline. It will sync when you reconnect.') : status.message}</span>
         </div>
         {onRetry && (
           <div className="encryption-actions" style={{ marginTop: 0 }}>
-            <button className="btn-secondary" onClick={onRetry}>Try again</button>
+            <button className="btn-secondary" onClick={onRetry}>{t('Try again')}</button>
           </div>
         )}
       </div>
@@ -146,6 +149,7 @@ function Modal({ title, onClose, busy, children, footer }: {
 }
 
 export default function EncryptionSection() {
+  const t = useT();
   const { user, encryption, syncStatus, syncNow } = useAuth();
   const caps = useCapabilities();
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -189,9 +193,9 @@ export default function EncryptionSection() {
 
   const passphraseProblem =
     passphrase.length < MIN_PASSPHRASE_LENGTH
-      ? `At least ${MIN_PASSPHRASE_LENGTH} characters`
+      ? t('At least {count} characters', { count: MIN_PASSPHRASE_LENGTH })
       : passphrase !== confirm
-        ? 'The passphrases do not match'
+        ? t('The passphrases do not match')
         : null;
 
   const handleEnable = () =>
@@ -230,7 +234,7 @@ export default function EncryptionSection() {
 
   const downloadRecoveryKey = () => {
     const blob = new Blob(
-      [`RP Buddy recovery key\n${user.email}\n\n${recoveryKey}\n\nKeep this somewhere safe. Anyone with it (and access to your account) can read your passwords.\n`],
+      [`${t('RP Buddy recovery key')}\n${user.email}\n\n${recoveryKey}\n\n${t('Keep this somewhere safe. Anyone with it (and access to your account) can read your passwords.')}\n`],
       { type: 'text/plain' }
     );
     const url = URL.createObjectURL(blob);
@@ -243,17 +247,15 @@ export default function EncryptionSection() {
 
   return (
     <div className="settings-section">
-      <h3>Passwords &amp; emails sync</h3>
+      <h3>{t('App sync')}</h3>
 
       {encryption.state === 'none' && (
         <div className="setting-item">
           <p className="section-description">
-            Sync your passwords and emails across your devices. They are encrypted on this device with a passphrase only
-            you know, so nobody else can read them, not even us. Without it (or the recovery key) they cannot be
-            recovered.
+            {t('Sync your passwords and emails across your devices. They are encrypted on this device with a passphrase only you know, so nobody else can read them, not even us. Without it (or the recovery key) they cannot be recovered.')}
           </p>
           <button className="btn-primary" onClick={() => setDialog('setup')}>
-            Enable encrypted sync
+            {t('Enable encrypted sync')}
           </button>
         </div>
       )}
@@ -261,21 +263,20 @@ export default function EncryptionSection() {
       {encryption.state === 'locked' && (
         <div className="setting-item">
           <div className="encryption-status">
-            <span className="encryption-dot encryption-dot-off" /> Locked on this device
+            <span className="encryption-dot encryption-dot-off" /> {t('Locked on this device')}
           </div>
           <p className="section-description">
-            This account has encrypted sync, but this device does not have the key yet. Enter your passphrase to sync
-            passwords and emails here.
+            {t('This account has encrypted sync, but this device does not have the key yet. Enter your passphrase to sync passwords and emails here.')}
           </p>
           <div className="encryption-fields">
-            <PassphraseField label="Passphrase" value={current} onChange={setCurrent} />
+            <PassphraseField label={t('Passphrase')} value={current} onChange={setCurrent} />
           </div>
           <div className="encryption-actions">
             <button className="btn-primary" onClick={handleUnlock} disabled={busy || !current}>
-              {busy ? 'Unlocking (this takes a few seconds)…' : 'Unlock'}
+              {busy ? t('Unlocking (this takes a few seconds)…') : t('Unlock')}
             </button>
             <button className="btn-secondary" onClick={() => setDialog('use-recovery')} disabled={busy}>
-              Use recovery key
+              {t('Use recovery key')}
             </button>
           </div>
           {error && dialog === null && <p className="encryption-error" role="alert">{error}</p>}
@@ -285,59 +286,57 @@ export default function EncryptionSection() {
       {encryption.state === 'unlocked' && (
         <div className="setting-item">
           <div className="encryption-status">
-            <span className="encryption-dot encryption-dot-on" /> Encrypted sync is on
+            <span className="encryption-dot encryption-dot-on" /> {t('Encrypted sync is on')}
           </div>
-          <SyncProgress status={syncStatus} idleLabel="Passwords and emails are up to date" onRetry={() => void syncNow()} />
+          <SyncProgress status={syncStatus} idleLabel={t('Passwords and emails are up to date')} onRetry={() => void syncNow()} />
           {!encryption.persisted && (
             <p className="encryption-hint">
-              This device cannot store the key securely, so you will be asked for the passphrase again next time.
+              {t('This device cannot store the key securely, so you will be asked for the passphrase again next time.')}
             </p>
           )}
           <div className="encryption-actions">
             <button className="btn-secondary" onClick={() => setDialog('change')}>
-              Change passphrase
+              {t('Change passphrase')}
             </button>
             <button className="btn-secondary" onClick={() => run(encryption.lock)} disabled={busy}>
-              Lock on this device
+              {t('Lock on this device')}
             </button>
           </div>
           <p className="encryption-hint">
-            Locking removes the key from this device. Your local passwords stay, but they stop syncing until you unlock
-            again.
+            {t('Locking removes the key from this device. Your local passwords stay, but they stop syncing until you unlock again.')}
           </p>
         </div>
       )}
 
       {dialog === 'setup' && (
         <Modal
-          title="Enable encrypted sync"
+          title={t('Enable encrypted sync')}
           onClose={reset}
           busy={busy}
           footer={
             <>
-              <button className="btn-secondary" onClick={reset} disabled={busy}>Cancel</button>
+              <button className="btn-secondary" onClick={reset} disabled={busy}>{t('Cancel')}</button>
               <button className="btn-primary" onClick={handleEnable} disabled={busy || passphraseProblem !== null}>
-                {busy ? 'Creating keys…' : 'Continue'}
+                {busy ? t('Creating keys…') : t('Continue')}
               </button>
             </>
           }
         >
           <p>
-            Choose a passphrase. It never leaves this device, and <strong>we cannot recover it</strong>. A long phrase of
-            several words works best.
+            {t('Choose a passphrase. It never leaves this device, and')} <strong>{t('we cannot recover it')}</strong>. {t('A long phrase of several words works best.')}
           </p>
           <div className="encryption-fields">
-            <PassphraseField label="Passphrase" value={passphrase} onChange={setPassphrase} autoFocus showStrength />
-            <PassphraseField label="Repeat passphrase" value={confirm} onChange={setConfirm} />
+            <PassphraseField label={t('Passphrase')} value={passphrase} onChange={setPassphrase} autoFocus showStrength />
+            <PassphraseField label={t('Repeat passphrase')} value={confirm} onChange={setConfirm} />
           </div>
           {passphrase && passphraseProblem && <p className="encryption-hint">{passphraseProblem}</p>}
           {busy && (
             <div className="sync-progress" role="status">
               <div className="sync-progress-row">
                 <Spinner />
-                <span>Creating your encryption keys…</span>
+                <span>{t('Creating your encryption keys…')}</span>
               </div>
-              <div className="sync-progress-detail">This takes a few seconds on purpose: it protects against guessing.</div>
+              <div className="sync-progress-detail">{t('This takes a few seconds on purpose: it protects against guessing.')}</div>
             </div>
           )}
           {error && <p className="encryption-error" role="alert">{error}</p>}
@@ -346,59 +345,58 @@ export default function EncryptionSection() {
 
       {dialog === 'recovery-key' && (
         <Modal
-          title="Save your recovery key"
+          title={t('Save your recovery key')}
           busy={false}
           footer={
             <button className="btn-primary" onClick={reset} disabled={!acknowledged}>
-              Done
+              {t('Done')}
             </button>
           }
         >
           <div className="sync-progress">
             <div className="sync-progress-row">
               <span className="sync-progress-check">✓</span>
-              <span>Encryption keys created</span>
+              <span>{t('Encryption keys created')}</span>
             </div>
           </div>
           <SyncProgress
             status={syncStatus}
             since={enabledAt}
-            idleLabel="Passwords and emails encrypted and synced"
+            idleLabel={t('Passwords and emails encrypted and synced')}
             onRetry={() => void syncNow()}
           />
           <p>
-            If you forget your passphrase, this key is the <strong>only</strong> way to get your passwords back. It is
-            shown just once. Store it somewhere safe, like a password manager or a printed copy.
+            {t('If you forget your passphrase, this key is the')} <strong>{t('only')}</strong> {t('way to get your passwords back. It is shown just once. Store it somewhere safe, like a password manager or a printed copy.')}
           </p>
           <div className="recovery-key-box">{recoveryKey}</div>
           <div className="encryption-actions">
-            <button className="btn-secondary" onClick={copyRecoveryKey}>{copied ? 'Copied' : 'Copy'}</button>
+            <button className="btn-secondary" onClick={copyRecoveryKey}>{copied ? t('Copied') : t('Copy')}</button>
             {!caps.browserView && (
-              <button className="btn-secondary" onClick={downloadRecoveryKey}>Save as file</button>
+              <button className="btn-secondary" onClick={downloadRecoveryKey}>{t('Save as file')}</button>
             )}
           </div>
           <label className="recovery-ack">
             <input type="checkbox" checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} />
-            <span>I have saved my recovery key</span>
+            <span>{t('I have saved my recovery key')}</span>
           </label>
         </Modal>
       )}
 
       {dialog === 'use-recovery' && (
         <Modal
-          title="Unlock with recovery key"
+          title={t('Unlock with recovery key')}
           onClose={reset}
           busy={busy}
           footer={
             <>
-              <button className="btn-secondary" onClick={reset} disabled={busy}>Cancel</button>
+              <button className="btn-secondary" onClick={reset} disabled={busy}>{t('Cancel')}</button>
               <button className="btn-primary" onClick={handleUnlockWithRecovery} disabled={busy || !recoveryInput.trim()}>
-                {busy ? 'Unlocking…' : 'Unlock'}
+                {busy ? t('Unlocking…') : t('Unlock')}
               </button>
             </>
           }
         >
-          <p>Enter the recovery key you saved when you enabled encrypted sync.</p>
+          <p>{t('Enter the recovery key you saved when you enabled encrypted sync.')}</p>
           <div className="encryption-fields">
             <input
               className="input-field"
@@ -416,27 +414,27 @@ export default function EncryptionSection() {
 
       {dialog === 'change' && (
         <Modal
-          title="Change passphrase"
+          title={t('Change passphrase')}
           onClose={reset}
           busy={busy}
           footer={
             <>
-              <button className="btn-secondary" onClick={reset} disabled={busy}>Cancel</button>
+              <button className="btn-secondary" onClick={reset} disabled={busy}>{t('Cancel')}</button>
               <button
                 className="btn-primary"
                 onClick={handleChange}
                 disabled={busy || !current || passphraseProblem !== null}
               >
-                {busy ? 'Changing…' : 'Change passphrase'}
+                {busy ? t('Changing…') : t('Change passphrase')}
               </button>
             </>
           }
         >
-          <p>Your passwords are not re-encrypted: only the key that protects them changes. Your recovery key keeps working.</p>
+          <p>{t('Your passwords are not re-encrypted: only the key that protects them changes. Your recovery key keeps working.')}</p>
           <div className="encryption-fields">
-            <PassphraseField label="Current passphrase" value={current} onChange={setCurrent} autoFocus />
-            <PassphraseField label="New passphrase" value={passphrase} onChange={setPassphrase} showStrength />
-            <PassphraseField label="Repeat new passphrase" value={confirm} onChange={setConfirm} />
+            <PassphraseField label={t('Current passphrase')} value={current} onChange={setCurrent} autoFocus />
+            <PassphraseField label={t('New passphrase')} value={passphrase} onChange={setPassphrase} showStrength />
+            <PassphraseField label={t('Repeat new passphrase')} value={confirm} onChange={setConfirm} />
           </div>
           {passphrase && passphraseProblem && <p className="encryption-hint">{passphraseProblem}</p>}
           {error && <p className="encryption-error" role="alert">{error}</p>}

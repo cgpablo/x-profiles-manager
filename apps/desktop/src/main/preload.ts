@@ -30,6 +30,8 @@ const capabilities: PlatformCapabilities = {
   postThread: true,
   postQuote: true,
   postImages: true,
+  controlPanelConfig: true,
+  embeddedBrowser: true,
 };
 
 const platformAPI: PlatformAPI = {
@@ -98,6 +100,7 @@ const platformAPI: PlatformAPI = {
       clearAllData: () => unwrapResponse(ipcRenderer.invoke('system:clearAllData')),
       selectFile: () => unwrapResponse(ipcRenderer.invoke('system:selectFile')),
       selectDirectory: () => unwrapResponse(ipcRenderer.invoke('system:selectDirectory')),
+      openEmbeddedDataDir: () => unwrapResponse(ipcRenderer.invoke('embedded:openDataDir')),
     },
      dialog: {
        openFile: (options?) =>

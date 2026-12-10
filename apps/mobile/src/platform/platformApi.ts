@@ -16,6 +16,7 @@ const capabilities: PlatformCapabilities = {
   postThread: true,
   postQuote: true,
   postImages: true,
+  controlPanelConfig: true,
 };
 
 /**
@@ -124,6 +125,7 @@ export function createMobilePlatformApi(backend: Backend, files: MobileFiles): P
     dialog: {
       openFile: (options) => call(() => files.pickFiles(options?.filters)),
       fileToDataUrl: (filePath) => call(() => files.toDataUrl(filePath)),
+      saveTextFile: (fileName, text) => call(() => files.saveText(fileName, text)),
     },
 
     backup: {

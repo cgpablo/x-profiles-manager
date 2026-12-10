@@ -8,6 +8,7 @@ import { X, EyeOff, Eye } from 'reicon-react';
 import type { BrowserProfile } from '@xpm/core';
 import { useModalClose } from '../hooks/useModalClose';
 import './CreatePasswordModal.css';
+import { useT } from '../i18n';
 
 interface PasswordEntryBasic {
   id: string;
@@ -28,6 +29,7 @@ export default function CreatePasswordModal({
   onClose,
   onSaved,
 }: CreatePasswordModalProps) {
+  const t = useT();
   const modalRef = useModalClose({ onClose });
   const isEditing = !!editingEntry;
 
@@ -95,7 +97,7 @@ export default function CreatePasswordModal({
     <div className="modal-overlay">
       <div className="modal-content pm-modal" ref={modalRef}>
         <div className="modal-header">
-          <h2>{isEditing ? 'Edit Password' : 'New Password'}</h2>
+          <h2>{isEditing ? t('Edit Password') : t('New Password')}</h2>
           <button className="modal-close" onClick={onClose}>
             <X size={14} weight="Outline" />
           </button>
@@ -105,13 +107,13 @@ export default function CreatePasswordModal({
           {/* Name + Password in the same row */}
           <div className="pm-field-row">
             <div className="pm-field-group">
-              <label className="pm-field-label">Name</label>
+              <label className="pm-field-label">{t('Name')}</label>
               <input
                 type="text"
                 className="pm-input"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Main Twitter Account"
+                placeholder={t('e.g. Main Twitter Account')}
                 disabled={loading}
                 autoFocus
               />
@@ -119,9 +121,9 @@ export default function CreatePasswordModal({
 
             <div className="pm-field-group">
               <label className="pm-field-label">
-                Password{' '}
+                {t('Password')}{' '}
                 {isEditing && (
-                  <span className="pm-optional">(leave blank to keep current)</span>
+                  <span className="pm-optional">{t('(leave blank to keep current)')}</span>
                 )}
               </label>
               <div className="pm-password-row">
@@ -130,14 +132,14 @@ export default function CreatePasswordModal({
                   className="pm-input"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={isEditing ? 'New password (optional)' : 'Enter password...'}
+                  placeholder={isEditing ? t('New password (optional)') : t('Enter password...')}
                   disabled={loading}
                 />
                 <button
                   type="button"
                   className="btn-pm-toggle"
                   onClick={() => setShowPassword(!showPassword)}
-                  title={showPassword ? 'Hide password' : 'Show password'}
+                  title={showPassword ? t('Hide password') : t('Show password')}
                 >
                   {showPassword ? <EyeOff size={14} weight="Outline" /> : <Eye size={14} weight="Outline" />}
                 </button>
@@ -147,7 +149,7 @@ export default function CreatePasswordModal({
 
           {/* Linked profiles */}
           <div className="pm-field-group">
-            <label className="pm-field-label">Linked Profiles</label>
+            <label className="pm-field-label">{t('Linked Profiles')}</label>
 
             {selectedProfiles.length > 0 && (
               <div className="pm-profile-chips">
@@ -164,7 +166,7 @@ export default function CreatePasswordModal({
                       type="button"
                       className="btn-pm-chip-remove"
                       onClick={() => removeProfile(p.id)}
-                      aria-label={`Remove ${p.name}`}
+                      aria-label={t('Remove {name}', { name: p.name })}
                     >
                       <X size={14} weight="Outline" />
                     </button>
@@ -181,7 +183,7 @@ export default function CreatePasswordModal({
                 onChange={(e) => setProfileSearch(e.target.value)}
                 onClick={() => setDropdownOpen(true)}
                 onBlur={() => setTimeout(() => setDropdownOpen(false), 150)}
-                placeholder="Click to search and link profiles..."
+                placeholder={t('Click to search and link profiles...')}
                 disabled={loading}
               />
               {dropdownOpen && filteredProfiles.length > 0 && (
@@ -206,7 +208,7 @@ export default function CreatePasswordModal({
               )}
               {dropdownOpen && profileSearch.trim() && filteredProfiles.length === 0 && (
                 <div className="pm-profile-dropdown pm-profile-dropdown-empty">
-                  <span>No matches</span>
+                  <span>{t('No matches')}</span>
                 </div>
               )}
             </div>
@@ -220,7 +222,7 @@ export default function CreatePasswordModal({
               onClick={onClose}
               disabled={loading}
             >
-              Cancel
+              {t('Cancel')}
             </button>
             <button
               type="button"
@@ -228,7 +230,7 @@ export default function CreatePasswordModal({
               onClick={handleSave}
               disabled={loading || !canSave}
             >
-              {loading ? 'Saving...' : 'Save'}
+              {loading ? t('Saving...') : t('Save')}
             </button>
           </div>
         </div>

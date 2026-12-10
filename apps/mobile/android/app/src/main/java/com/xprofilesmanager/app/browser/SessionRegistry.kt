@@ -96,10 +96,17 @@ object SessionRegistry {
                 if (url == null) return
                 ps.lastUrl = url
                 XFlows.onLocationChange(ps)
+                BrowserHost.activity?.navChanged()
             }
 
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
                 ps.canGoBack = canGoBack
+                BrowserHost.activity?.navChanged()
+            }
+
+            override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) {
+                ps.canGoForward = canGoForward
+                BrowserHost.activity?.navChanged()
             }
 
             // target=_blank y window.open: van a una pestaña secundaria, para no sacar a la principal de su página
@@ -111,6 +118,10 @@ object SessionRegistry {
         gecko.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onCrash(session: GeckoSession) = recover(ps, "crash")
             override fun onKill(session: GeckoSession) = recover(ps, "kill")
+            override fun onTitleChange(session: GeckoSession, title: String?) {
+                ps.title = title.orEmpty()
+                BrowserHost.activity?.tabsChanged()
+            }
             override fun onContextMenu(
                 session: GeckoSession,
                 screenX: Int,
@@ -190,10 +201,17 @@ object SessionRegistry {
                 hasUserGesture: Boolean
             ) {
                 if (url != null) tab.url = url
+                BrowserHost.activity?.navChanged()
             }
 
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
                 tab.canGoBack = canGoBack
+                BrowserHost.activity?.navChanged()
+            }
+
+            override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) {
+                tab.canGoForward = canGoForward
+                BrowserHost.activity?.navChanged()
             }
 
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {

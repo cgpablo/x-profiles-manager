@@ -10,7 +10,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout
-import androidx.appcompat.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -92,7 +91,10 @@ class BrowserActivity : AppCompatActivity() {
         installRightClick()
         panelHost = findViewById(R.id.panelHost)
         divider = findViewById(R.id.divider)
-        panel = ProfilePanel(this) { openProfile(it) }
+        // Un enlace del gestor se abre en una pestaña nueva del perfil que se está viendo
+        panel = ProfilePanel(this, { openProfile(it) }) { url ->
+            currentSession()?.let { SessionRegistry.openTab(it, url, activate = true) }
+        }
         // Desliza el panel hacia la derecha (de donde viene) para ocultarlo
         val panelSwipe = SwipeLayout(this, 1) { setPanelOpen(false) }
         panelSwipe.addView(panel.view, android.widget.FrameLayout.LayoutParams(-1, -1))
@@ -108,7 +110,10 @@ class BrowserActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnClosePopup).setOnClickListener { closePopup() }
         findViewById<View>(R.id.btnUpdateExt).setOnClickListener { updateExtension() }
         findViewById<View>(R.id.btnManager).setOnClickListener { finish() }
+        findViewById<View>(R.id.btnBack).setOnClickListener { currentSession()?.displayed?.goBack() }
+        findViewById<View>(R.id.btnForward).setOnClickListener { currentSession()?.displayed?.goForward() }
         findViewById<View>(R.id.btnReload).setOnClickListener { currentSession()?.displayed?.reload() }
+        setUpUrlField()
         findViewById<View>(R.id.btnMenu).setOnClickListener { showMenu(it) }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -179,9 +184,46 @@ class BrowserActivity : AppCompatActivity() {
         }
         renderChips()
         renderTabs()
+        renderNav()
     }
 
-    fun tabsChanged() = runOnUiThread { renderTabs() }
+    fun tabsChanged() = runOnUiThread { renderTabs(); renderNav(); renderChips() }
+
+    fun navChanged() = runOnUiThread { renderNav() }
+
+    // ---- Barra de navegación: atrás, adelante, recargar y dirección ----
+
+    private fun setUpUrlField() {
+        val field = findViewById<android.widget.EditText>(R.id.urlField)
+        field.setOnEditorActionListener { view, actionId, event ->
+            val enter = event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO || enter) {
+                urlFromInput(view.text.toString())?.let { currentSession()?.displayed?.loadUri(it) }
+                view.clearFocus()
+                (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                    .hideSoftInputFromWindow(view.windowToken, 0)
+                renderNav()
+                true
+            } else {
+                false
+            }
+        }
+        // Al salir del campo vuelve a enseñar la dirección real de la página
+        field.setOnFocusChangeListener { _, focused -> if (!focused) renderNav() }
+    }
+
+    /** Dirección y botones de la pestaña que se está viendo (la principal o una secundaria). */
+    private fun renderNav() {
+        val ps = currentSession() ?: return
+        val tab = ps.activeTab
+        val url = if (tab != null) tab.url else ps.lastUrl
+        val back = if (tab != null) tab.canGoBack else ps.canGoBack
+        val forward = if (tab != null) tab.canGoForward else ps.canGoForward
+        findViewById<View>(R.id.btnBack).apply { isEnabled = back; alpha = if (back) 1f else 0.35f }
+        findViewById<View>(R.id.btnForward).apply { isEnabled = forward; alpha = if (forward) 1f else 0.35f }
+        val field = findViewById<android.widget.EditText>(R.id.urlField)
+        if (!field.hasFocus()) field.setText(if (url == "about:blank") "" else url)
+    }
 
     /** El registro cambió (se abrió o cerró un perfil): se refresca la barra y, si el activo ya no existe, se cambia. */
     private fun onSessionsChanged() {
@@ -551,15 +593,38 @@ class BrowserActivity : AppCompatActivity() {
                 setStroke((1 * resources.displayMetrics.density).toInt(), c.border)
             }
         }
-        listOf(R.id.btnReload, R.id.btnMenu).forEach { findViewById<TextView>(it).setTextColor(c.text) }
+        listOf(R.id.btnMenu, R.id.btnBack, R.id.btnForward, R.id.btnReload).forEach { findViewById<TextView>(it).setTextColor(c.text) }
+        findViewById<View>(R.id.navBar).setBackgroundColor(c.bg)
+        findViewById<android.widget.EditText>(R.id.urlField).apply {
+            setTextColor(c.text)
+            setHintTextColor(c.muted)
+            background = GradientDrawable().apply {
+                cornerRadius = 16 * resources.displayMetrics.density
+                setColor(c.bar)
+                setStroke((1 * resources.displayMetrics.density).toInt(), c.border)
+            }
+        }
         findViewById<android.widget.ImageView>(R.id.btnPanel).setColorFilter(c.text)
         tabsBar.setBackgroundColor(c.bg)
         findViewById<View>(R.id.tabsDivider).setBackgroundColor(c.border)
         divider.setBackgroundColor(c.bar)
         findViewById<View>(R.id.popupHeader).setBackgroundColor(c.surface)
         popupTitle.setTextColor(c.text)
-        findViewById<TextView>(R.id.btnClosePopup).setTextColor(c.primary)
-        findViewById<TextView>(R.id.btnUpdateExt).setTextColor(c.primary)
+        // Botones de la cabecera como el resto de la app: píldora con borde (Actualizar, con el color de acento)
+        val dpi = resources.displayMetrics.density
+        fun pillBackground(fill: Int, stroke: Int) = GradientDrawable().apply {
+            cornerRadius = 16 * dpi
+            setColor(fill)
+            setStroke((1 * dpi).toInt(), stroke)
+        }
+        findViewById<TextView>(R.id.btnClosePopup).apply {
+            setTextColor(c.text)
+            background = pillBackground(c.bar, c.border)
+        }
+        findViewById<TextView>(R.id.btnUpdateExt).apply {
+            setTextColor(c.primary)
+            background = pillBackground(c.bar, c.primary)
+        }
         // Iconos de las barras del sistema legibles sobre el fondo
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = c.light
@@ -794,6 +859,20 @@ class BrowserActivity : AppCompatActivity() {
                 setOnClickListener { SessionRegistry.close(ps.profileId) }
             }
             chip.addView(label)
+            // Notificaciones pendientes del perfil (el número del título de X)
+            val unread = ps.notifications()
+            if (unread > 0) {
+                chip.addView(TextView(this).apply {
+                    text = if (unread > 99) "99+" else unread.toString()
+                    setTextColor(Color.WHITE)
+                    textSize = 10f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    minWidth = (16 * dp).toInt()
+                    setPadding((4 * dp).toInt(), 0, (4 * dp).toInt(), 0)
+                    background = GradientDrawable().apply { cornerRadius = 8 * dp; setColor(Color.parseColor("#EF4444")) }
+                }, LinearLayout.LayoutParams(-2, (16 * dp).toInt()).apply { marginStart = (4 * dp).toInt() })
+            }
             chip.addView(close, LinearLayout.LayoutParams((26 * dp).toInt(), (28 * dp).toInt()))
             chips.addView(chip, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -801,24 +880,58 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    /** Menú de los tres puntos: una tarjeta con el estilo de la app (borde, esquinas redondeadas y los colores del tema). */
     private fun showMenu(anchor: View) {
-        val menu = PopupMenu(themedContext(), anchor)
-        menu.menu.add(0, 1, 0, "Iniciar sesión automático").setIcon(R.drawable.ic_login)
-        if (!currentSession()?.chatPin.isNullOrEmpty()) {
-            menu.menu.add(0, 3, 1, "Chat / PIN").setIcon(R.drawable.ic_chat)
-        }
-        menu.menu.add(0, 2, 2, "Ajustes de la extensión").setIcon(R.drawable.ic_tune)
-        for (i in 0 until menu.menu.size()) menu.menu.getItem(i).icon?.mutate()?.setTint(palette.text)
-        menu.setForceShowIcon(true)
-        menu.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                1 -> requestAutoLogin()
-                2 -> showOptionsPage()
-                3 -> currentSession()?.let { XFlows.openChat(it, it.chatPin) }
+        val c = palette
+        val dp = resources.displayMetrics.density
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            minimumWidth = (230 * dp).toInt()
+            setPadding((6 * dp).toInt(), (6 * dp).toInt(), (6 * dp).toInt(), (6 * dp).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 14 * dp
+                setColor(c.bar)
+                setStroke((1 * dp).toInt(), c.border)
             }
-            true
         }
-        menu.show()
+        val popup = android.widget.PopupWindow(card, LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, true).apply {
+            elevation = 12 * dp
+            isOutsideTouchable = true
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        }
+
+        fun item(icon: Int, label: String, onClick: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = (44 * dp).toInt()
+                setPadding((12 * dp).toInt(), 0, (16 * dp).toInt(), 0)
+                background = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(c.surface),
+                    null,
+                    GradientDrawable().apply { cornerRadius = 10 * dp; setColor(Color.WHITE) }
+                )
+                setOnClickListener { popup.dismiss(); onClick() }
+            }
+            row.addView(android.widget.ImageView(this).apply {
+                setImageResource(icon)
+                setColorFilter(c.text)
+            }, LinearLayout.LayoutParams((20 * dp).toInt(), (20 * dp).toInt()))
+            row.addView(TextView(this).apply {
+                text = label
+                setTextColor(c.text)
+                textSize = 14f
+                maxLines = 1
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = (14 * dp).toInt() })
+            card.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
+
+        item(R.drawable.ic_login, "Iniciar sesión automático") { requestAutoLogin() }
+        if (!currentSession()?.chatPin.isNullOrEmpty()) {
+            item(R.drawable.ic_chat, "Chat / PIN") { currentSession()?.let { XFlows.openChat(it, it.chatPin) } }
+        }
+        item(R.drawable.ic_tune, "Ajustes de la extensión") { showOptionsPage() }
+        popup.showAsDropDown(anchor, 0, (4 * dp).toInt(), Gravity.END)
     }
 
     private fun requestAutoLogin() {

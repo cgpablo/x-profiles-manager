@@ -40,12 +40,20 @@ export const isProfileShown = (
   visible: ReadonlySet<ProfileLabel>
 ): boolean => isProfileVisible(profile, visible) && !(profile.folderId && hiddenFolders.has(profile.folderId));
 
+/** El filtro es por carpeta: cada carpeta (o vista) tiene su propio conjunto de etiquetas visibles. */
+export const ROOT_SCOPE = '__root__';
+
+/** Ámbito del filtro al que pertenece un perfil (su carpeta). */
+export const profileScope = (profile: Pick<BrowserProfile, 'folderId'>): string => profile.folderId ?? 'ungrouped';
+
 export interface ProfileLabelFilter {
-  visibleLabels: ReadonlySet<ProfileLabel>;
-  setVisibleLabels: (labels: ReadonlySet<ProfileLabel>) => void;
+  labelsFor: (scope: string) => ReadonlySet<ProfileLabel>;
+  setLabelsFor: (scope: string, labels: ReadonlySet<ProfileLabel>) => void;
 }
 
+const DEFAULT_SET: ReadonlySet<ProfileLabel> = new Set(DEFAULT_VISIBLE_LABELS);
+
 export const ProfileLabelFilterContext = createContext<ProfileLabelFilter>({
-  visibleLabels: new Set(DEFAULT_VISIBLE_LABELS),
-  setVisibleLabels: () => {},
+  labelsFor: () => DEFAULT_SET,
+  setLabelsFor: () => {},
 });

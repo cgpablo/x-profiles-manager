@@ -4,17 +4,18 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { getPlatformAPI } from '../platform';
-import { Floppy, Archive, FolderOpen, X } from 'reicon-react';
+import { Floppy, Archive, FolderOpen, X, Settings as SettingsIcon, Link as LinkIcon } from 'reicon-react';
 import type { AppSettings, BackupInspection, BrowserProfile, ProfileFolder, ThemePreference } from '@xpm/core';
 import { applyTheme, DEFAULT_THEME, THEME_OPTIONS } from '../theme';
 import { usePlatformAPI, useCapabilities } from '../hooks/usePlatformAPI';
 import Sidebar from './Sidebar';
+import { LANGUAGES, setLanguage, useT, type Language } from '../i18n';
 import InterfaceSizeSetting from './InterfaceSizeSetting';
 import AccountSection from './AccountSection';
 import { runUpdateCheck, useUpdateState } from '../updates/updateStore';
 import EncryptionSection from './EncryptionSection';
-import SharingSection from './SharingSection';
 import { useAuth } from '../auth/AuthContext';
+import ExternalLinksEditor from './ExternalLinksEditor';
 import SidebarOrderEditor, { SIDEBAR_VISIBILITY_KEYS } from './SidebarOrderEditor';
 import { getSidebarLinks } from '@xpm/core';
 import { normalizeSidebarOrder } from '../sidebarLayout';
@@ -23,6 +24,7 @@ import CreateFolderModal from './CreateFolderModal';
 import DeleteConfirmModal from './DeleteProfileConfirmModal';
 import BackupSelectionModal, { ExportSelectionOptions } from './BackupSelectionModal';
 import './Settings.css';
+import { inFolder } from '../folderGroups';
 
 interface SettingsProps {
   folders: ProfileFolder[];
@@ -47,6 +49,7 @@ interface SettingsProps {
 }
 
 export default function Settings({ folders, profiles, selectedFolderId, onSelectFolder, onSettingsChange, expandedFolders, onToggleFolder, expandedOthers, onToggleOthers, onGoToDashboard, onGoToFolders, onGoToCharacterHub, onGoToPasswordManager, onGoToMailManager, activeStatuses = new Map(), onSettingsSaved, onBackupStart, onBackupSuccess, onBackupError }: SettingsProps) {
+  const t = useT();
   const { user, isAdmin } = useAuth();
   const updates = useUpdateState();
   const platformAPI = usePlatformAPI();
@@ -55,7 +58,58 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
   const [originalSettings, setOriginalSettings] = useState<AppSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [showSidebarConfig, setShowSidebarConfig] = useState(false);
+  const [showExternalLinks, setShowExternalLinks] = useState(false);
+  const [linksFooterHost, setLinksFooterHost] = useState<HTMLDivElement | null>(null);
+
+  const updateSidebarPrefs = async (changes: Record<string, unknown>) => {
+    if (!settings) return;
+    const platformPreferences = { ...settings.platformPreferences, ...changes };
+    if ('language' in changes) setLanguage(changes.language as Language);
+    setSettings({ ...settings, platformPreferences });
+    setOriginalSettings((prev) => (prev ? { ...prev, platformPreferences } : prev));
+    try {
+      await platformAPI.settings.update({ platformPreferences });
+      onSettingsSaved?.();
+    } catch (error) {
+      showStatus(t('Error saving settings'), 'error');
+      console.error(error);
+    }
+  };
   const [isClearing, setIsClearing] = useState(false);
+  const controlPanelFileRef = useRef<HTMLInputElement>(null);
+
+  const saveControlPanelFile = async (file: File) => {
+    try {
+      const parsed: unknown = JSON.parse(await file.text());
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('Not an object');
+      await updateSidebarPrefs({ controlPanelConfig: { fileName: file.name, config: parsed as Record<string, unknown> } });
+      showStatus(t('Configuration saved'));
+    } catch (error) {
+      console.error('Invalid Control Panel config file:', error);
+      showStatus(t('The file is not a valid JSON configuration'), 'error');
+    }
+  };
+
+  const downloadControlPanelConfig = async () => {
+    const saved = settings?.platformPreferences?.controlPanelConfig;
+    if (!saved) return;
+    const text = JSON.stringify(saved.config, null, 2);
+    try {
+      if (platformAPI.dialog.saveTextFile) {
+        await platformAPI.dialog.saveTextFile(saved.fileName, text);
+      } else {
+        const a = document.createElement('a');
+        a.download = saved.fileName;
+        a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+        a.click();
+        URL.revokeObjectURL(a.href);
+      }
+    } catch (error) {
+      console.error('Error saving Control Panel config:', error);
+      showStatus(t('Could not save the file'), 'error');
+    }
+  };
   const [isExporting, setIsExporting] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [pendingImport, setPendingImport] = useState<{ filePath: string; inspection: BackupInspection } | null>(null);
@@ -103,10 +157,10 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
     try {
       await platformAPI.settings.update(settings);
       setOriginalSettings(settings);
-      showStatus('Settings saved!');
+      showStatus(t('Settings saved!'));
       onSettingsSaved?.();
     } catch (error) {
-      showStatus('Error saving settings', 'error');
+      showStatus(t('Error saving settings'), 'error');
       console.error(error);
     }
   };
@@ -119,7 +173,7 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
     try {
       await platformAPI.settings.update({ theme });
     } catch (error) {
-      showStatus('Error saving theme', 'error');
+      showStatus(t('Error saving theme'), 'error');
       console.error(error);
     }
   };
@@ -129,15 +183,15 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
     try {
       const success = await platformAPI.system.clearAllData();
       if (success) {
-        showStatus('Clearing data... App will restart.');
-        onBackupSuccess?.('All data has been cleared. The app will now restart.');
+        showStatus(t('Clearing data... App will restart.'));
+        onBackupSuccess?.(t('All data has been cleared. The app will now restart.'));
         setTimeout(() => { window.location.reload(); }, 2000);
       } else {
-        showStatus('Failed to clear data', 'error');
-        onBackupError?.('Failed to clear data');
+        showStatus(t('Failed to clear data'), 'error');
+        onBackupError?.(t('Failed to clear data'));
       }
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Error clearing data';
+      const msg = error instanceof Error ? error.message : t('Error clearing data');
       showStatus(msg, 'error');
       onBackupError?.(msg);
       console.error(error);
@@ -153,14 +207,14 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
     try {
       const success = await platformAPI.backup.export();
       if (success) {
-        showStatus('Backup exported!');
-        onBackupSuccess?.('Backup exported successfully!');
+        showStatus(t('Backup exported!'));
+        onBackupSuccess?.(t('Backup exported successfully!'));
       } else {
-        showStatus('Export cancelled', 'error');
-        onBackupError?.('Backup export was cancelled');
+        showStatus(t('Export cancelled'), 'error');
+        onBackupError?.(t('Backup export was cancelled'));
       }
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Error exporting backup';
+      const msg = error instanceof Error ? error.message : t('Error exporting backup');
       showStatus(msg, 'error');
       onBackupError?.(msg);
       console.error(error);
@@ -176,14 +230,14 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
       const success = await platformAPI.backup.exportSelected(profileIds, exportOptions);
       if (success) {
         setShowExportModal(false);
-        showStatus('Selected profiles exported!');
-        onBackupSuccess?.('Selected profiles exported successfully!');
+        showStatus(t('Selected profiles exported!'));
+        onBackupSuccess?.(t('Selected profiles exported successfully!'));
       } else {
-        showStatus('Export cancelled', 'error');
-        onBackupError?.('Backup export was cancelled');
+        showStatus(t('Export cancelled'), 'error');
+        onBackupError?.(t('Backup export was cancelled'));
       }
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Error exporting backup';
+      const msg = error instanceof Error ? error.message : t('Error exporting backup');
       showStatus(msg, 'error');
       onBackupError?.(msg);
       console.error(error);
@@ -194,10 +248,14 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
 
   const runRestore = async (filePath: string, targetFolderId?: string | null) => {
     const result = await platformAPI.backup.restore(filePath, { targetFolderId });
-    const summary = `${result.profilesAdded} profiles added (${result.profilesSkipped} skipped), ` +
-      `${result.passwordsAdded} passwords, ${result.mailsAdded} mails added`;
-    showStatus('Backup imported! Restarting...');
-    onBackupSuccess?.(`Backup imported successfully: ${summary}. The app will now restart.`);
+    const summary = t('{added} profiles added ({skipped} skipped), {passwords} passwords, {mails} mails added', {
+      added: result.profilesAdded,
+      skipped: result.profilesSkipped,
+      passwords: result.passwordsAdded,
+      mails: result.mailsAdded,
+    });
+    showStatus(t('Backup imported! Restarting...'));
+    onBackupSuccess?.(t('Backup imported successfully: {summary}. The app will now restart.', { summary }));
     setTimeout(() => { window.location.reload(); }, 2000);
   };
 
@@ -212,7 +270,7 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
       }
       await runRestore(picked.filePath);
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Error importing backup';
+      const msg = error instanceof Error ? error.message : t('Error importing backup');
       showStatus(msg, 'error');
       onBackupError?.(msg);
       console.error(error);
@@ -228,7 +286,7 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
       await runRestore(pendingImport.filePath, targetFolderId);
       setPendingImport(null);
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Error importing backup';
+      const msg = error instanceof Error ? error.message : t('Error importing backup');
       showStatus(msg, 'error');
       onBackupError?.(msg);
       console.error(error);
@@ -241,10 +299,10 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
     setIsDeletingIcons(true);
     try {
       await getPlatformAPI().icons.deleteAll();
-      showStatus('Icons deleted');
-      onBackupSuccess?.('Backed up icons deleted successfully');
+      showStatus(t('Icons deleted'));
+      onBackupSuccess?.(t('Backed up icons deleted successfully'));
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Error deleting backed up icons';
+      const msg = error instanceof Error ? error.message : t('Error deleting backed up icons');
       showStatus(msg, 'error');
       onBackupError?.(msg);
     } finally {
@@ -286,7 +344,7 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
       }
     };
     const handleOpenAllInBrowser = async (folderId: string) => {
-      const folderProfiles = profiles.filter(p => p.folderId === folderId || (folderId === 'ungrouped' && !p.folderId));
+      const folderProfiles = profiles.filter(p => inFolder(p, folderId));
       for (const profile of folderProfiles) {
         try {
           await platformAPI.launcher.launch(profile.id, 'https://x.com');
@@ -302,7 +360,7 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
         console.error('Invalid folderId for handleCloseAll:', folderId);
         return;
       }
-      const folderProfiles = profiles.filter(p => p.folderId === folderId || (folderId === 'ungrouped' && !p.folderId));
+      const folderProfiles = profiles.filter(p => inFolder(p, folderId));
       for (const profile of folderProfiles) {
         if (activeStatuses?.get(profile.id)) {
           try {
@@ -365,7 +423,7 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
     };
 
   if (loading || !settings) {
-    return <div className="loading">Loading settings...</div>;
+    return <div className="loading">{t('Loading settings...')}</div>;
   }
 
   return (
@@ -407,11 +465,11 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
       <div className="settings-main">
         <div className="panel-header settings-panel-header">
           <div className="panel-header-content">
-            <h3 className="panel-header-folder-name">SETTINGS</h3>
+            <h3 className="panel-header-folder-name">{t('SETTINGS')}</h3>
             <button
               className="panel-header-btn"
               onClick={handleSave}
-              title="Save settings"
+              title={t('Save settings')}
               style={{ visibility: isDirty ? 'visible' : 'hidden' }}
             >
               <Floppy size={16} />
@@ -428,22 +486,22 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
 
         <div className="settings-grid">
           <div className="settings-section info">
-            <h3>About</h3>
+            <h3>{t('About')}</h3>
             <div className="info-item">
-              <strong>App Version</strong>
-              <span>3.0.0</span>
+              <strong>{t('App Version')}</strong>
+              <span>4.0.0</span>
             </div>
             <div className="info-item">
-              <strong>Updates</strong>
+              <strong>{t('Updates')}</strong>
               <span>
                 {updates.checking
-                  ? 'Checking…'
+                  ? t('Checking…')
                   : updates.update
-                    ? `Version ${updates.update.version} is available`
+                    ? t('Version {version} is available', { version: updates.update.version })
                     : updates.error
-                      ? 'Could not check'
+                      ? t('Could not check')
                       : updates.checkedAt
-                        ? 'You have the latest version'
+                        ? t('You have the latest version')
                         : '—'}
                 {' '}
                 <button
@@ -454,13 +512,13 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                     void runUpdateCheck(true);
                   }}
                 >
-                  Check now
+                  {t('Check now')}
                 </button>
               </span>
             </div>
             {caps.profilesDir && (
               <div className="info-item">
-                <strong>Storage Location</strong>
+                <strong>{t('Storage Location')}</strong>
                 <span className="mono">{settings.profilesDir}</span>
               </div>
             )}
@@ -470,16 +528,14 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
 
           <EncryptionSection />
 
-          <SharingSection />
-
           <div className="settings-section">
-            <h3>Theme</h3>
+            <h3>{t('Theme')}</h3>
             <div className="setting-item">
-              <label>Appearance</label>
+              <label>{t('Appearance')}</label>
               <p className="section-description">
-                System follows your device (Light or Dark). Dim uses the same colors as X's "Dim" theme.
+                {t('System follows your device (Light or Dark). Dim uses the same colors as X\'s "Dim" theme.')}
               </p>
-              <div className="theme-options" role="radiogroup" aria-label="Theme">
+              <div className="theme-options" role="radiogroup" aria-label={t('Theme')}>
                 {THEME_OPTIONS.map((option) => (
                   <button
                     key={option.value}
@@ -490,7 +546,7 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                     onClick={() => handleThemeChange(option.value)}
                   >
                     <span className="theme-swatch" aria-hidden="true" />
-                    {option.label}
+                    {t(option.label)}
                   </button>
                 ))}
               </div>
@@ -501,18 +557,17 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
 
 {!caps.browserPaths && (
             <div className="settings-section">
-              <h3>Browser</h3>
+              <h3>{t('Browser')}</h3>
               <div className="setting-item">
-                <label>Engine</label>
+                <label>{t('Engine')}</label>
                 <p className="section-description">
-                  Built-in Firefox engine (GeckoView). You don't need to install any browser.
+                  {t("Built-in Firefox engine (GeckoView). You don't need to install any browser.")}
                 </p>
               </div>
               <div className="setting-item">
-                <label>Extensions</label>
+                <label>{t('Extensions')}</label>
                 <p className="section-description">
-                  Control Panel for Twitter is installed automatically and shared by all your profiles. Open a profile
-                  and use the ⋮ menu → Extension settings or Quick panel to change its options.
+                  {t('Control Panel for Twitter is installed automatically and shared by all your profiles. Open a profile and use the ⋮ menu → Extension settings or Quick panel to change its options.')}
                 </p>
               </div>
             </div>
@@ -520,26 +575,51 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
 
           {(caps.browserPaths || caps.profilesDir) && (
           <div className="settings-section">
-            <h3>Browser Configuration</h3>
+            <h3>{t('Browser Configuration')}</h3>
 
             <div className="setting-item">
-              <label>Browser Engine</label>
+              <label>{t('Browser Engine')}</label>
               <select
-                value={settings.browserEngine || 'chromium'}
-                onChange={(e) =>
-                  setSettings({ ...settings, browserEngine: e.target.value as 'chromium' | 'gecko' })
-                }
+                value={settings.browserMode === 'embedded' ? 'embedded' : settings.browserEngine || 'chromium'}
+                onChange={(e) => {
+                  const value = e.target.value as 'chromium' | 'gecko' | 'embedded';
+                  if (value === 'embedded') setSettings({ ...settings, browserMode: 'embedded' });
+                  else setSettings({ ...settings, browserMode: 'external', browserEngine: value });
+                }}
                 className="input-field"
               >
-                <option value="chromium">Chromium (Chrome, Edge, Brave...)</option>
-                <option value="gecko">Gecko (Firefox, Zen, LibreWolf...)</option>
+                <option value="chromium">{t('Chromium (Chrome, Edge, Brave...)')}</option>
+                <option value="gecko">{t('Gecko (Firefox, Zen, LibreWolf...)')}</option>
+                {caps.embeddedBrowser && <option value="embedded">{t('Built-in browser (Chromium inside the app)')}</option>}
               </select>
-              <small>Select which browser engine to use for profiles</small>
+              <small>{t('Select which browser engine to use for profiles')}</small>
             </div>
 
-            {(settings.browserEngine || 'chromium') === 'chromium' ? (
+            {settings.browserMode === 'embedded' ? (
               <div className="setting-item">
-                <label>Chrome Path</label>
+                <label>{t('Built-in browser data')}</label>
+                <div className="input-with-button">
+                  <button
+                    className="explore-button"
+                    onClick={async () => {
+                      try {
+                        await getPlatformAPI().system.openEmbeddedDataDir?.();
+                      } catch (error) {
+                        console.error('Error opening the built-in browser data folder:', error);
+                      }
+                    }}
+                    title={t('Open the folder where the built-in browser stores its data')}
+                  >
+                    {t('Open folder')}
+                  </button>
+                </div>
+                <small>
+                  {t('Profiles open inside the app, like on Android, with Control Panel for Twitter installed. Their cookies and data are stored in this folder, and "Clear All Data" removes them too.')}
+                </small>
+              </div>
+            ) : (settings.browserEngine || 'chromium') === 'chromium' ? (
+              <div className="setting-item">
+                <label>{t('Chrome Path')}</label>
                 <div className="input-with-button">
                   <input
                     type="text"
@@ -560,16 +640,16 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                         console.error('Error selecting Chrome path:', error);
                       }
                     }}
-                    title="Browse for Chrome executable"
+                    title={t('Browse for Chrome executable')}
                   >
-                    Browse
+                    {t('Browse')}
                   </button>
                 </div>
-                <small>Path to Chrome executable</small>
+                <small>{t('Path to Chrome executable')}</small>
               </div>
             ) : (
               <div className="setting-item">
-                <label>Firefox / Zen Path</label>
+                <label>{t('Firefox / Zen Path')}</label>
                 <div className="input-with-button">
                   <input
                     type="text"
@@ -590,18 +670,18 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                         console.error('Error selecting browser path:', error);
                       }
                     }}
-                    title="Browse for Firefox/Zen executable"
+                    title={t('Browse for Firefox/Zen executable')}
                   >
-                    Browse
+                    {t('Browse')}
                   </button>
                 </div>
-                <small>Path to Firefox, Zen Browser, or compatible Gecko browser</small>
+                <small>{t('Path to Firefox, Zen Browser, or compatible Gecko browser')}</small>
               </div>
             )}
 
-            {settings.edgePath && (
+            {settings.browserMode !== 'embedded' && settings.edgePath && (
               <div className="setting-item">
-                <label>Edge Path (optional)</label>
+                <label>{t('Edge Path (optional)')}</label>
                 <input
                   type="text"
                   value={settings.edgePath}
@@ -611,12 +691,13 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                   placeholder="/path/to/msedge"
                   className="input-field"
                 />
-                <small>Path to Microsoft Edge executable</small>
+                <small>{t('Path to Microsoft Edge executable')}</small>
               </div>
             )}
 
+            {settings.browserMode !== 'embedded' && (
             <div className="setting-item">
-              <label>Profiles Directory</label>
+              <label>{t('Profiles Directory')}</label>
               <div className="input-with-button">
                 <input
                   type="text"
@@ -637,22 +718,78 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                       console.error('Error selecting profiles directory:', error);
                     }
                   }}
-                  title="Browse for profiles directory"
+                  title={t('Browse for profiles directory')}
                 >
-                  Browse
+                  {t('Browse')}
                 </button>
               </div>
-              <small>Where profile data is stored</small>
+              <small>{t('Where profile data is stored')}</small>
             </div>
+            )}
           </div>
           )}
 
-{isAdmin && (caps.windowManagement || caps.openDirectory) && (
-          <div className="settings-section">
-            <h3>Platform Preferences</h3>
-            
+<div className="settings-section">
+            <h3>{t('Platform Preferences')}</h3>
+
             <div className="setting-item">
-              <label>Enable Focus Windows</label>
+              <label htmlFor="language">{t('Language')}</label>
+              <select
+                id="language"
+                className="input-field"
+                value={settings.platformPreferences?.language === 'es' ? 'es' : 'en'}
+                onChange={(e) => updateSidebarPrefs({ language: e.target.value })}
+              >
+                {LANGUAGES.map((l) => (
+                  <option key={l.id} value={l.id}>{l.label}</option>
+                ))}
+              </select>
+            </div>
+
+            {caps.controlPanelConfig && (
+              <div className="setting-item">
+                <label htmlFor="controlPanelConfig">{t('Control Panel for Twitter config')}</label>
+                <input
+                  ref={controlPanelFileRef}
+                  id="controlPanelConfig"
+                  type="file"
+                  accept=".json,.txt,application/json,text/plain"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) void saveControlPanelFile(file);
+                  }}
+                />
+                <div className="input-with-button">
+                  <input
+                    type="text"
+                    readOnly
+                    className="input-field"
+                    value={settings.platformPreferences?.controlPanelConfig?.fileName ?? ''}
+                    placeholder={t('No file selected')}
+                    onClick={() => controlPanelFileRef.current?.click()}
+                  />
+                  <button
+                    className="explore-button"
+                    onClick={() => controlPanelFileRef.current?.click()}
+                  >
+                    {t('Browse')}
+                  </button>
+                  {settings.platformPreferences?.controlPanelConfig && (
+                    <button className="explore-button" onClick={() => void downloadControlPanelConfig()}>
+                      {t('Download')}
+                    </button>
+                  )}
+                </div>
+                <small>{t('The file is saved to your account and shared with your other devices. Download saves a copy.')}</small>
+              </div>
+            )}
+
+            {isAdmin && (caps.windowManagement || caps.openDirectory) && (
+            <>
+            <div className="setting-item">
+              <label>{t('Enable Focus Windows')}</label>
               <div className="checkbox-group">
                 <input
                   type="checkbox"
@@ -671,14 +808,14 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                   }}
                 />
                 <label htmlFor="enableFocus" style={{ marginLeft: '8px' }}>
-                  Allow clicking "Focus" to bring browser window to front
+                  {t('Allow clicking "Focus" to bring browser window to front')}
                 </label>
               </div>
-              <small>When disabled, focus button will be hidden</small>
+              <small>{t('When disabled, focus button will be hidden')}</small>
             </div>
 
             <div className="setting-item">
-              <label>Developer Mode</label>
+              <label>{t('Developer Mode')}</label>
               <div className="checkbox-group">
                 <input
                   type="checkbox"
@@ -697,16 +834,16 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                   }}
                 />
                 <label htmlFor="developerMode" style={{ marginLeft: '8px' }}>
-                  Show developer options
+                  {t('Show developer options')}
                 </label>
               </div>
-              <small>Shows advanced settings and debug options</small>
+              <small>{t('Shows advanced settings and debug options')}</small>
             </div>
 
             {settings.platformPreferences?.developerMode && getPlatformAPI().platform === 'win32' && (
               <>
                 <div className="setting-item">
-                  <label>Windows Focus Method</label>
+                  <label>{t('Windows Focus Method')}</label>
                   <select
                     value={settings.platformPreferences?.focusMethodWindows || 'auto'}
                     onChange={(e) => {
@@ -722,18 +859,18 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                     }}
                     className="input-field"
                   >
-                    <option value="auto">Auto (Windows API first, fallback to CDP)</option>
-                    <option value="winapi">Windows API (SetForegroundWindow only)</option>
-                    <option value="cdp">CDP (open/close tab - 100% reliable)</option>
+                    <option value="auto">{t('Auto (Windows API first, fallback to CDP)')}</option>
+                    <option value="winapi">{t('Windows API (SetForegroundWindow only)')}</option>
+                    <option value="cdp">{t('CDP (open/close tab - 100% reliable)')}</option>
                   </select>
-                  <small>How to focus the browser window on Windows (CDP only available with Chromium engine)</small>
+                  <small>{t('How to focus the browser window on Windows (CDP only available with Chromium engine)')}</small>
                 </div>
               </>
             )}
 
             {settings.platformPreferences?.developerMode && (
               <div className="setting-item">
-                <label>Debug Mode</label>
+                <label>{t('Debug Mode')}</label>
                 <div className="checkbox-group">
                   <input
                     type="checkbox"
@@ -752,16 +889,16 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                     }}
                   />
                   <label htmlFor="debugMode" style={{ marginLeft: '8px' }}>
-                    Enable verbose logging in console
+                    {t('Enable verbose logging in console')}
                   </label>
                 </div>
-                <small>Useful for troubleshooting focus and process issues</small>
+                <small>{t('Useful for troubleshooting focus and process issues')}</small>
               </div>
              )}
 
             {settings.platformPreferences?.developerMode && (
               <div className="setting-item">
-                <label>Show Directory Button</label>
+                <label>{t('Show Directory Button')}</label>
                 <div className="checkbox-group">
                   <input
                     type="checkbox"
@@ -779,18 +916,18 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                     }}
                   />
                   <label htmlFor="showDirectory" style={{ marginLeft: '8px' }}>
-                    Show profile directory button on cards
+                    {t('Show profile directory button on cards')}
                   </label>
                 </div>
-                <small>Adds a button to open the profile folder in Finder / Explorer</small>
+                <small>{t('Adds a button to open the profile folder in Finder / Explorer')}</small>
               </div>
              )}
 
             {settings.platformPreferences?.developerMode && (
               <div className="setting-item">
-                <label>Extensions Manager</label>
+                <label>{t('Extensions Manager')}</label>
                 <small style={{ display: 'block', marginBottom: '8px' }}>
-                  Auto-open extension store pages on first profile launch when not installed
+                  {t('Auto-open extension store pages on first profile launch when not installed')}
                 </small>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <div className="checkbox-group">
@@ -844,47 +981,89 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                 </div>
                 <small>
                   {(settings.browserEngine || 'chromium') === 'chromium'
-                    ? 'Opens Chrome Web Store pages for missing extensions'
-                    : 'Opens Firefox Add-ons pages for missing extensions'}
+                    ? t('Opens Chrome Web Store pages for missing extensions')
+                    : t('Opens Firefox Add-ons pages for missing extensions')}
                 </small>
               </div>
             )}
+            </>
+            )}
 
            </div>
-          )}
 
           <div className="settings-section">
-             <h3>Sidebar Configuration</h3>
+             <h3>{t('Sidebar Configuration')}</h3>
              <p className="section-description">
-               Drag the items to reorder them and tick the ones you want to show. Add links to any web page and edit their address at any time.
-               Items above Folders appear at the top of the sidebar, the rest at the bottom. Changes apply when you save.
+               {t('Drag the items to reorder them and tick the ones you want to show. Items above Folders appear at the top of the sidebar, the rest at the bottom. Changes are saved automatically.')}
              </p>
+             <button className="btn-secondary" onClick={() => setShowSidebarConfig(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+               <SettingsIcon size={16} /> {t('Configure')}
+             </button>
+
+             <h4 style={{ margin: '1.5rem 0 0.25rem' }}>{t('External Links')}</h4>
+             <p className="section-description">
+               {t('Add links to any web page and edit their address at any time. They appear in the External Links section of the sidebar. Drag them to reorder. Changes are saved automatically.')}
+             </p>
+             <button className="btn-secondary" onClick={() => setShowExternalLinks(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+               <LinkIcon size={16} /> {t('Manage')}
+             </button>
+           </div>
+
+           {showExternalLinks && (
+             <div className="modal-overlay" onClick={() => setShowExternalLinks(false)}>
+               <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 640, maxHeight: '85vh', display: 'flex', flexDirection: 'column' }}>
+                 <div className="modal-header">
+                   <h2>{t('External Links')}</h2>
+                   <button className="modal-close" onClick={() => setShowExternalLinks(false)}><X size={14} /></button>
+                 </div>
+                 <div className="modal-body" style={{ overflowY: 'auto' }}>
+                   <ExternalLinksEditor
+                     links={getSidebarLinks(settings.platformPreferences)}
+                     onLinksChange={(sidebarLinks) => updateSidebarPrefs({ sidebarLinks })}
+                     addButtonHost={linksFooterHost}
+                   />
+                 </div>
+                 <div className="modal-footer" style={{ padding: '0.75rem 1.5rem' }}>
+                   <div ref={setLinksFooterHost} style={{ display: 'contents' }} />
+                   <button className="btn-secondary" onClick={() => setShowExternalLinks(false)}>{t('Done')}</button>
+                 </div>
+               </div>
+             </div>
+           )}
+
+           {showSidebarConfig && (
+             <div className="modal-overlay" onClick={() => setShowSidebarConfig(false)}>
+               <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 640, maxHeight: '85vh', display: 'flex', flexDirection: 'column' }}>
+                 <div className="modal-header">
+                   <h2>{t('Sidebar Configuration')}</h2>
+                   <button className="modal-close" onClick={() => setShowSidebarConfig(false)}><X size={14} /></button>
+                 </div>
+                 <div className="modal-body" style={{ overflowY: 'auto' }}>
              <SidebarOrderEditor
-               order={normalizeSidebarOrder(
-                 settings.platformPreferences?.sidebarOrder,
-                 getSidebarLinks(settings.platformPreferences).map((l) => l.id)
-               )}
-               links={getSidebarLinks(settings.platformPreferences)}
+               order={normalizeSidebarOrder(settings.platformPreferences?.sidebarOrder)}
                visibility={{
                  dashboard: settings.platformPreferences?.showDashboard ?? true,
                  'post-helper': settings.platformPreferences?.showPostHelper ?? true,
                  'password-manager': settings.platformPreferences?.showPasswordManager ?? false,
                  'mail-manager': settings.platformPreferences?.showMailManager ?? false,
+                 'shared-accounts': settings.platformPreferences?.showSharedAccounts ?? true,
                  'character-hub': settings.platformPreferences?.showCharacterHub ?? false,
+                 'external-links': settings.platformPreferences?.showExternalLinks ?? true,
                }}
-               onOrderChange={(sidebarOrder) =>
-                 setSettings({ ...settings, platformPreferences: { ...settings.platformPreferences, sidebarOrder } })
-               }
-               onVisibilityChange={(id, visible) => {
-                 const key = SIDEBAR_VISIBILITY_KEYS[id];
-                 if (!key) return;
-                 setSettings({ ...settings, platformPreferences: { ...settings.platformPreferences, [key]: visible } });
-               }}
-               onLinksChange={(sidebarLinks, sidebarOrder) =>
-                 setSettings({ ...settings, platformPreferences: { ...settings.platformPreferences, sidebarLinks, sidebarOrder } })
-               }
-             />
-           </div>
+                onOrderChange={(sidebarOrder) => updateSidebarPrefs({ sidebarOrder })}
+                onVisibilityChange={(id, visible) => {
+                  const key = SIDEBAR_VISIBILITY_KEYS[id];
+                  if (!key) return;
+                  updateSidebarPrefs({ [key]: visible });
+                }}
+              />
+                 </div>
+                 <div className="modal-footer" style={{ padding: '0.75rem 1.5rem' }}>
+                   <button className="btn-secondary" onClick={() => setShowSidebarConfig(false)}>{t('Done')}</button>
+                 </div>
+               </div>
+             </div>
+           )}
 
            {/* Extensions Section - DISABLED */}
            {/*
@@ -956,12 +1135,12 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
            */}
 
            <div className="settings-section">
-             <h3>Backup & Restore</h3>
+             <h3>{t('Backup & Restore')}</h3>
 
              <div className="setting-item">
-               <label>Backup Profiles</label>
+               <label>{t('Backup Profiles')}</label>
                <p className="section-description">
-                 Export all your profiles, extensions, and settings to a backup file. Export selected profiles only, or import a previously exported backup to restore everything.
+                 {t('Export all your profiles, extensions, and settings to a backup file. Export selected profiles only, or import a previously exported backup to restore everything.')}
                </p>
                <div className="backup-buttons">
                  <button
@@ -969,27 +1148,27 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                    onClick={handleExport}
                    disabled={isExporting}
                  >
-                    {isExporting ? 'Exporting...' : <><Archive size={14} /> Export All</>}
+                    {isExporting ? t('Exporting...') : <><Archive size={14} /> {t('Export All')}</>}
                   </button>
                   <button
                     className="btn-secondary"
                     onClick={() => setShowExportModal(true)}
                     disabled={isExporting}
                   >
-                    <Archive size={14} /> Export
+                    <Archive size={14} /> {t('Export')}
                  </button>
                  <button
                    className="btn-secondary"
                    onClick={handleImport}
                    disabled={isImporting}
                  >
-                    {isImporting ? 'Importing...' : <><FolderOpen size={14} /> Import</>}
+                    {isImporting ? t('Importing...') : <><FolderOpen size={14} /> {t('Import')}</>}
                  </button>
                </div>
              </div>
 
              <div className="setting-item">
-               <label>Backup Icons</label>
+               <label>{t('Backup Icons')}</label>
                <div className="checkbox-group">
                  <input
                    type="checkbox"
@@ -998,38 +1177,38 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                    onChange={(e) => setSettings({ ...settings, backupIcons: e.target.checked })}
                  />
                  <label htmlFor="backupIcons" style={{ marginLeft: '8px' }}>
-                   Copy images to app data when a profile image is selected
+                   {t('Copy images to app data when a profile image is selected')}
                  </label>
                </div>
-               <small>Ensures images remain available even if the original files are moved or deleted</small>
+               <small>{t('Ensures images remain available even if the original files are moved or deleted')}</small>
                <button
                  className="btn-secondary"
                  onClick={handleDeleteBackedUpIcons}
                  disabled={isDeletingIcons}
                  style={{ marginTop: '0.5rem' }}
                >
-                 {isDeletingIcons ? 'Deleting...' : 'Delete icons'}
+                 {isDeletingIcons ? t('Deleting...') : t('Delete icons')}
                </button>
              </div>
            </div>
 
            <div className="settings-section danger-zone">
-             <h3>Danger Zone</h3>
+             <h3>{t('Danger Zone')}</h3>
              <p className="danger-description">
-               Clear all application data including profiles, folders, and settings. This action cannot be undone.
+               {t('Clear all application data including profiles, folders, and settings. This action cannot be undone.')}
              </p>
              <button
               className="btn-danger"
               onClick={() => setShowClearConfirm(true)}
               disabled={isClearing}
             >
-              {isClearing ? 'Clearing...' : 'Clear All Data'}
+              {isClearing ? t('Clearing...') : t('Clear All Data')}
             </button>
           </div>
          </div>
 
         <div className="settings-actions" style={{ display: 'none' }}>
-          <button className="btn-save-settings" onClick={handleSave} title="Save settings">
+          <button className="btn-save-settings" onClick={handleSave} title={t('Save settings')}>
             <Floppy size={16} />
           </button>
         </div>
@@ -1038,23 +1217,23 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
           <div className="modal-overlay" onClick={() => !isClearing && setShowClearConfirm(false)}>
             <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
               <div className="modal-header">
-                <h2>Clear All Data?</h2>
+                <h2>{t('Clear All Data?')}</h2>
                  <button className="modal-close" onClick={() => !isClearing && setShowClearConfirm(false)} disabled={isClearing}><X size={14} /></button>
               </div>
               <div className="modal-body">
-                <p>This will permanently delete:</p>
+                <p>{t('This will permanently delete:')}</p>
                 <ul>
-                  <li>All profiles</li>
-                  <li>All folders</li>
-                  <li>All app settings</li>
+                  <li>{t('All profiles')}</li>
+                  <li>{t('All folders')}</li>
+                  <li>{t('All app settings')}</li>
                 </ul>
                 {user && (
                   <p className="warning">
-                    You are signed in: this will also delete them from your account and from your other devices.
+                    {t('You are signed in: this will also delete them from your account and from your other devices.')}
                   </p>
                 )}
                 <p className="warning">
-                  <strong>This action cannot be undone.</strong>
+                  <strong>{t('This action cannot be undone.')}</strong>
                 </p>
               </div>
               <div className="modal-footer">
@@ -1063,14 +1242,14 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                   onClick={() => setShowClearConfirm(false)}
                   disabled={isClearing}
                 >
-                  Cancel
+                  {t('Cancel')}
                 </button>
                 <button
                   className="btn-danger"
                   onClick={handleClearAllData}
                   disabled={isClearing}
                 >
-                  {isClearing ? 'Clearing...' : 'Yes, Clear All Data'}
+                  {isClearing ? t('Clearing...') : t('Yes, Clear All Data')}
                 </button>
               </div>
             </div>
@@ -1140,7 +1319,7 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
 
       {profileToDelete && (
         <DeleteConfirmModal
-          title="Delete Profile"
+          title={t('Delete Profile')}
           itemName={profileToDelete.name}
           onConfirm={() => { handleDeleteProfileConfirm(profileToDelete.id); setProfileToDelete(null); }}
           onCancel={() => setProfileToDelete(null)}

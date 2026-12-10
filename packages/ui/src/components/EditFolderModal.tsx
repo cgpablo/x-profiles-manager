@@ -8,6 +8,7 @@ import { usePlatformAPI } from '../hooks/usePlatformAPI';
 import { useModalClose } from '../hooks/useModalClose';
 import ColorPicker from './ColorPicker';
 import './CreateFolderModal.css';
+import { useT } from '../i18n';
 
 interface EditFolderModalProps {
   folder: ProfileFolder;
@@ -16,6 +17,7 @@ interface EditFolderModalProps {
 }
 
 export default function EditFolderModal({ folder, onClose, onUpdated }: EditFolderModalProps) {
+  const t = useT();
   const platformAPI = usePlatformAPI();
   const [name, setName] = useState(folder.name);
   const [selectedColor, setSelectedColor] = useState(folder.color);
@@ -26,7 +28,7 @@ export default function EditFolderModal({ folder, onClose, onUpdated }: EditFold
 
   const handleUpdate = async () => {
     if (!name.trim()) {
-      setError('Folder name is required');
+      setError(t('Folder name is required'));
       return;
     }
 
@@ -41,14 +43,14 @@ export default function EditFolderModal({ folder, onClose, onUpdated }: EditFold
       });
       onUpdated();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update folder');
+      setError(err instanceof Error ? err.message : t('Failed to update folder'));
     } finally {
       setLoading(false);
     }
   };
 
   const handleDelete = async () => {
-    if (window.confirm(`Are you sure you want to delete the "${folder.name}" folder? Any profiles in it will remain.`)) {
+    if (window.confirm(t('Are you sure you want to delete the "{name}" folder? Any profiles in it will remain.', { name: folder.name }))) {
       setLoading(true);
       setError('');
 
@@ -56,7 +58,7 @@ export default function EditFolderModal({ folder, onClose, onUpdated }: EditFold
         await platformAPI.folders.delete(folder.id);
         onUpdated();
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to delete folder');
+        setError(err instanceof Error ? err.message : t('Failed to delete folder'));
         setLoading(false);
       }
     }
@@ -66,7 +68,7 @@ export default function EditFolderModal({ folder, onClose, onUpdated }: EditFold
     <div className="modal-overlay" onClick={() => onClose()}>
       <div className="modal-content create-folder-modal" ref={modalRef} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h3>Edit Folder</h3>
+          <h3>{t('Edit Folder')}</h3>
           <button className="modal-close" onClick={onClose}>&times;</button>
         </div>
 
@@ -74,20 +76,20 @@ export default function EditFolderModal({ folder, onClose, onUpdated }: EditFold
           {error && <div className="error-message">{error}</div>}
 
           <div className="form-group">
-            <label htmlFor="folder-name">Folder Name</label>
+            <label htmlFor="folder-name">{t('Folder Name')}</label>
             <input
               id="folder-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., Work, Personal, Projects"
+              placeholder={t('e.g., Work, Personal, Projects')}
               className="form-input"
               autoFocus
             />
           </div>
 
           <div className="form-group">
-            <label>Color</label>
+            <label>{t('Color')}</label>
             <ColorPicker value={selectedColor} onChange={setSelectedColor} disabled={loading} />
           </div>
         </div>
@@ -95,14 +97,14 @@ export default function EditFolderModal({ folder, onClose, onUpdated }: EditFold
         <div className="modal-footer">
           <div style={{ flex: 1 }} />
           <button className="btn-secondary" onClick={onClose} disabled={loading}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button
             className="btn-primary"
             onClick={handleUpdate}
             disabled={loading || !name.trim()}
           >
-            {loading ? 'Saving...' : 'Save Changes'}
+            {loading ? t('Saving...') : t('Save Changes')}
           </button>
         </div>
       </div>

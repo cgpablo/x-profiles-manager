@@ -2,8 +2,10 @@
  * ProfileTab Component - Individual profile card
  */
 
+import NotificationBadge from './NotificationBadge';
 import React, { useState, useRef, useEffect } from 'react';
 import { getPlatformAPI } from '../platform';
+import { useT } from '../i18n';
 import type { BrowserProfile, ProfileLabel } from '@xpm/core';
 import { usePlatformAPI, useCapabilities } from '../hooks/usePlatformAPI';
 import Tooltip from './Tooltip';
@@ -66,6 +68,7 @@ export default function ProfileTab({
   disableContextMenu = false,
   showDirectory = false,
 }: ProfileTabProps) {
+  const t = useT();
   const caps = useCapabilities();
   const [showContextMenu, setShowContextMenu] = useState(false);
   const [contextMenuPos, setContextMenuPos] = useState({ x: 0, y: 0 });
@@ -115,6 +118,7 @@ export default function ProfileTab({
   useEffect(() => {
     if (cooldownActive) setJustClickedLogin(false);
   }, [cooldownActive]);
+  const [showSharedInfo, setShowSharedInfo] = useState(false);
   const [copiedPassword, setCopiedPassword] = useState(false);
   const [copiedMail, setCopiedMail] = useState(false);
   const [pinFilling, setPinFilling] = useState(false);
@@ -314,7 +318,7 @@ export default function ProfileTab({
           setShowContextMenu(true);
         }}
      >
-       {onDragStart && <span className="profile-drag-handle" title="Drag to reorder" aria-hidden="true">⠿</span>}
+       {onDragStart && <span className="profile-drag-handle" title={t('Drag to reorder')} aria-hidden="true">⠿</span>}
        {/* Left section: Profile icon and info + buttons */}
        <div className="profile-content">
             <div className="profile-icon-badge">
@@ -337,8 +341,8 @@ export default function ProfileTab({
                     className={`btn-star${profile.starred ? ' starred' : ''}${isLocked ? ' locked-star' : ''}`}
                     onClick={(e) => { e.stopPropagation(); if (!isLocked) onToggleStar?.(); }}
                     disabled={isLocked}
-                    title={isLocked ? 'Unlock profile to manage favorites' : (profile.starred ? 'Remove from starred' : 'Add to starred')}
-                    aria-label={isLocked ? 'Unlock profile to manage favorites' : (profile.starred ? 'Unstar profile' : 'Star profile')}
+                    title={isLocked ? t('Unlock profile to manage favorites') : (profile.starred ? t('Remove from starred') : t('Add to starred'))}
+                    aria-label={isLocked ? t('Unlock profile to manage favorites') : (profile.starred ? t('Unstar profile') : t('Star profile'))}
                   >
                     {profile.starred ? <Star size={14} weight="Filled" /> : <Star size={14} weight="Outline" />}
                   </button>
@@ -346,8 +350,18 @@ export default function ProfileTab({
                     <button
                       className="btn-lock btn-share"
                       onClick={(e) => { e.stopPropagation(); setShowShare(true); }}
-                      title="Share this profile (read-only, with expiry)"
-                      aria-label="Share profile"
+                      title={t('Share this profile (read-only, with expiry)')}
+                      aria-label={t('Share profile')}
+                    >
+                      <Share size={14} />
+                    </button>
+                  )}
+                  {isShared && (
+                    <button
+                      className={`btn-lock btn-share${showSharedInfo ? ' locked' : ''}`}
+                      onClick={(e) => { e.stopPropagation(); setShowSharedInfo((v) => !v); }}
+                      title={t('Shared with you')}
+                      aria-label={t('Shared profile info')}
                     >
                       <Share size={14} />
                     </button>
@@ -356,16 +370,16 @@ export default function ProfileTab({
                   <button
                     className={`btn-lock${isLocked ? ' locked' : ''}`}
                     onClick={(e) => { e.stopPropagation(); onToggleLock?.(); }}
-                    title={isLocked ? 'Unlock profile (allow edit/delete)' : 'Lock profile (hide edit/delete)'}
-                    aria-label={isLocked ? 'Unlock profile' : 'Lock profile'}
+                    title={isLocked ? t('Unlock profile (allow edit/delete)') : t('Lock profile (hide edit/delete)')}
+                    aria-label={isLocked ? t('Unlock profile') : t('Lock profile')}
                   >
                     {isLocked ? <Lock size={14} weight="Filled" /> : <LockOpen size={14} />}
                   </button>
                   )}
                 </div>
-                {profile.sharedFrom && (
-                  <p className="profile-shared-badge" title="Shared with you: you can use it but not edit it">
-                    Shared by {profile.sharedFrom.ownerLabel} · {expiryLabel(profile.sharedFrom.expiresAt)}
+                {profile.sharedFrom && showSharedInfo && (
+                  <p className="profile-shared-badge" title={t('Shared with you: you can use it but not edit it')}>
+                    {t('Shared by {name}', { name: profile.sharedFrom.ownerLabel })} · {expiryLabel(profile.sharedFrom.expiresAt)}
                   </p>
                 )}
                 <div className="profile-account-row">
@@ -373,10 +387,10 @@ export default function ProfileTab({
                     <p
                       className="profile-account"
                       onClick={handleCopyXAccount}
-                      title="Click to copy @handle"
+                      title={t('Click to copy @handle')}
                     >
                       <span className={`profile-account-handle${copiedXAccount ? ' handle-copied' : ''}`}>
-                        {copiedXAccount ? <><Check size={10} /> Copied!</> : `@${profile.xAccount}`}
+                        {copiedXAccount ? <><Check size={10} /> {t('Copied!')}</> : `@${profile.xAccount}`}
                       </span>
                     </p>
                   ) : (
@@ -388,8 +402,8 @@ export default function ProfileTab({
                     <button
                       className={`btn-profile-key${copiedPassword ? ' key-copied' : ''}`}
                       onClick={handleCopyPassword}
-                      title="Copy password"
-                      aria-label="Copy password"
+                      title={t('Copy password')}
+                      aria-label={t('Copy password')}
                     >
                       {copiedPassword ? <Check size={10} /> : <Key size={12} />}
                     </button>
@@ -401,12 +415,12 @@ export default function ProfileTab({
                       disabled={pinFilling}
                       title={
                         pinFillFailed
-                          ? 'Could not open chat'
+                          ? t('Could not open chat')
                           : profile.pinPasswordId
-                            ? 'Open chat and fill PIN if asked'
-                            : 'Open chat (/i/chat)'
+                            ? t('Open chat and fill PIN if asked')
+                            : t('Open chat (/i/chat)')
                       }
-                      aria-label="Open chat"
+                      aria-label={t('Open chat')}
                     >
                       {pinFilled ? <Check size={10} /> : pinFillFailed ? <X size={10} /> : <ChatRound size={11} />}
                     </button>
@@ -415,8 +429,8 @@ export default function ProfileTab({
                     <button
                       className={`btn-profile-mail${copiedMail ? ' mail-copied' : ''}`}
                       onClick={handleCopyMail}
-                      title={profile.mailEmail ? `Copy email: ${profile.mailEmail}` : 'Copy email'}
-                      aria-label="Copy email"
+                      title={profile.mailEmail ? t('Copy email: {email}', { email: profile.mailEmail }) : t('Copy email')}
+                      aria-label={t('Copy email')}
                     >
                       {copiedMail ? <Check size={10} /> : <Envelope size={11} />}
                     </button>
@@ -424,10 +438,10 @@ export default function ProfileTab({
                 </div>
                 <div className="profile-badges">
                   <span className={`status-badge ${isActive ? 'online' : 'offline'}`}>
-                    {isActive ? 'Online' : 'Offline'}
+                    {isActive ? t('Online') : t('Offline')}
                   </span>
                   {onChangeLabel ? (
-                    <div className="label-switch" role="radiogroup" aria-label="Profile label">
+                    <div className="label-switch" role="radiogroup" aria-label={t('Profile label')}>
                       {PROFILE_LABELS.map(({ id, name }) => {
                         const selected = labelOf(profile) === id;
                         return (
@@ -437,7 +451,7 @@ export default function ProfileTab({
                             role="radio"
                             aria-checked={selected}
                             className={`label-badge label-badge-${id}${selected ? '' : ' label-badge-off'}`}
-                            title={selected ? `${name} profile` : `Set as ${name.toLowerCase()}`}
+                            title={selected ? t('{name} profile', { name: t(name) }) : t('Set as {name}', { name: t(name).toLowerCase() })}
                             onClick={(e) => {
                               e.stopPropagation();
                               if (!selected) onChangeLabel(id);
@@ -451,11 +465,12 @@ export default function ProfileTab({
                   ) : (
                     <span
                       className={`label-badge label-badge-${labelOf(profile)}`}
-                      title={labelOf(profile) === 'inactive' ? 'Inactive profile' : 'Active profile'}
+                      title={labelOf(profile) === 'inactive' ? t('Inactive profile') : t('Active profile')}
                     >
                       {LABEL_FACE[labelOf(profile)]}
                     </span>
                   )}
+                  <NotificationBadge profile={profile} />
                 </div>
               </div>
 
@@ -463,8 +478,8 @@ export default function ProfileTab({
               <div className="profile-actions">
                 {/* Row 1: Auto-login/Open/Focus/Close buttons */}
                 <div className="action-row">
-                  {isActive && profile.xAccount && profile.hasPassword && homeCheckDone && !justClickedLogin && !cooldownActive && !onHomePage && (
-                    <Tooltip text="Auto-login X" position="top">
+                  {isActive && profile.xAccount && (isShared || (profile.hasPassword && homeCheckDone && !justClickedLogin && !cooldownActive && !onHomePage)) && (
+                    <Tooltip text={t('Auto-login X')} position="top">
                       <button
                         className="action-btn login-btn"
                         onClick={(e) => {
@@ -481,7 +496,7 @@ export default function ProfileTab({
                     </Tooltip>
                   )}
                   {!isActive ? (
-                    <Tooltip text="Open in browser" position="top">
+                    <Tooltip text={t('Open in browser')} position="top">
                       <button className="action-btn launch-btn" onClick={() => {
                         onCloseContextMenus?.();
                         onLaunch();
@@ -490,7 +505,7 @@ export default function ProfileTab({
                       </button>
                     </Tooltip>
                   ) : (
-                    <Tooltip text="Focus window" position="top">
+                    <Tooltip text={t('Focus window')} position="top">
                       <button 
                         className="action-btn focus-btn" 
                         onClick={async () => {
@@ -508,7 +523,7 @@ export default function ProfileTab({
                   )}
 
                   {isActive && (
-                    <Tooltip text="Close browser" position="top">
+                    <Tooltip text={t('Close browser')} position="top">
                       <button className="action-btn close-btn" onClick={() => {
                         onCloseContextMenus?.();
                         onClose();
@@ -522,7 +537,7 @@ export default function ProfileTab({
                  {/* Row 2: Edit, Delete and Directory buttons (hidden when locked) */}
                 {!isLocked && (
                 <div className="action-row">
-                  <Tooltip text="Edit profile" position="top">
+                  <Tooltip text={t('Edit profile')} position="top">
                     <button
                       className="action-btn edit-btn"
                       onClick={() => {
@@ -533,7 +548,7 @@ export default function ProfileTab({
                        <Pen size={14} />
                      </button>
                    </Tooltip>
-                   <Tooltip text="Delete profile" position="top">
+                   <Tooltip text={t('Delete profile')} position="top">
                     <button
                       className="action-btn delete-btn"
                       onClick={() => {
@@ -545,7 +560,7 @@ export default function ProfileTab({
                      </button>
                    </Tooltip>
                    {showDirectory && (
-                    <Tooltip text="Open profile folder" position="top">
+                    <Tooltip text={t('Open profile folder')} position="top">
                       <button
                         className="action-btn dir-btn"
                         onClick={(e) => {
@@ -564,7 +579,7 @@ export default function ProfileTab({
                 {(hasFcInfo || (profile.directoryPath && caps.openDirectory)) && (
                   <div className="action-row">
                     {profile.directoryPath && caps.openDirectory && (
-                      <Tooltip text="Open directory" position="top">
+                      <Tooltip text={t('Open directory')} position="top">
                         <button
                           className="action-btn dir-btn"
                           onClick={(e) => {
@@ -577,7 +592,7 @@ export default function ProfileTab({
                       </Tooltip>
                     )}
                     {hasFcInfo && (
-                      <Tooltip text="Character info" position="top">
+                      <Tooltip text={t('Character info')} position="top">
                         <button
                           className="action-btn char-hub-btn"
                           onClick={(e) => {
@@ -607,7 +622,7 @@ export default function ProfileTab({
         >
           {onMoveToFolder && folders.length > 0 && (
             <>
-              <div className="context-menu-section">Move to Folder</div>
+              <div className="context-menu-section">{t('Move to Folder')}</div>
               <button
                 className="context-menu-item"
                 onClick={() => {
@@ -615,7 +630,7 @@ export default function ProfileTab({
                   setShowContextMenu(false);
                 }}
                >
-               <Pin size={12} /> OTHERS
+               <Pin size={12} /> {profile.sharedFrom ? t('SHARED') : t('OTHERS')}
               </button>
               {folders.map((folder) => (
                 <button
@@ -643,7 +658,7 @@ export default function ProfileTab({
               setShowContextMenu(false);
               }}
             >
-               {isActive ? <><X size={12} /> Close browser</> : <><Globe size={12} /> Open in browser</>}
+               {isActive ? <><X size={12} /> {t('Close browser')}</> : <><Globe size={12} /> {t('Open in browser')}</>}
             </button>
             <button
               className="context-menu-item"
@@ -653,7 +668,7 @@ export default function ProfileTab({
                 setShowContextMenu(false);
               }}
             >
-              <><ChatRound size={12} /> Chat</>
+              <><ChatRound size={12} /> {t('Chat')}</>
             </button>
             {profile.directoryPath && caps.openDirectory && (
               <button
@@ -663,7 +678,7 @@ export default function ProfileTab({
                   setShowContextMenu(false);
                 }}
               >
-                <><FolderConnect size={12} weight="Outline" /> Open directory</>
+                <><FolderConnect size={12} weight="Outline" /> {t('Open directory')}</>
               </button>
             )}
             {hasFcInfo && (
@@ -674,7 +689,7 @@ export default function ProfileTab({
                   setShowContextMenu(false);
                 }}
               >
-                 <><Bookmarks size={12} weight="Outline" /> Character info</>
+                 <><Bookmarks size={12} weight="Outline" /> {t('Character info')}</>
               </button>
             )}
             {!isLocked && (
@@ -685,7 +700,7 @@ export default function ProfileTab({
                 setShowContextMenu(false);
               }}
             >
-              <><Pen size={12} /> Edit</>
+              <><Pen size={12} /> {t('Edit')}</>
             </button>
             )}
            {!isLocked && (
@@ -696,7 +711,7 @@ export default function ProfileTab({
                setShowContextMenu(false);
              }}
            >
-             <><Trash size={12} /> Delete</>
+             <><Trash size={12} /> {t('Delete')}</>
            </button>
            )}
         </div>

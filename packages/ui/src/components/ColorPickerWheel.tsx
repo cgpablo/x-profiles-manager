@@ -4,6 +4,7 @@
 
 import React, { useRef, useEffect, useState } from 'react';
 import './ColorPickerWheel.css';
+import { useT } from '../i18n';
 
 interface ColorPickerWheelProps {
   value: string;
@@ -12,6 +13,7 @@ interface ColorPickerWheelProps {
 }
 
 export default function ColorPickerWheel({ value, onConfirm, onCancel }: ColorPickerWheelProps) {
+  const t = useT();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [selectedColor, setSelectedColor] = useState(value);
   const [hexInput, setHexInput] = useState(value);
@@ -275,14 +277,14 @@ export default function ColorPickerWheel({ value, onConfirm, onCancel }: ColorPi
 
       <div className="wheel-actions">
         <button className="wheel-btn-cancel" onClick={onCancel}>
-          Cancel
+          {t('Cancel')}
         </button>
         <button
           className="wheel-btn-confirm"
           onClick={handleConfirm}
           disabled={!/^#[0-9A-F]{6}$/.test(hexInput)}
         >
-          Confirm
+          {t('Confirm')}
         </button>
       </div>
     </div>

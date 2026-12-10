@@ -14,6 +14,7 @@ import type {
   PostDraft,
   ProfileFolder,
   SidebarLink,
+  SyncedNotification,
   SyncRemoteChanges,
   SyncSnapshot,
   SyncedProfile,
@@ -21,7 +22,7 @@ import type {
 import { hash, stableStringify } from './hash';
 import { keyedHash, openSecret, sealSecret } from '../crypto';
 
-export type KindKey = 'folders' | 'passwords' | 'mails' | 'profiles' | 'drafts' | 'sidebarLinks' | 'userSettings' | 'deviceSettings';
+export type KindKey = 'folders' | 'passwords' | 'mails' | 'profiles' | 'notifications' | 'drafts' | 'sidebarLinks' | 'userSettings' | 'deviceSettings';
 export type Row = Record<string, any>;
 
 export interface Item {
@@ -276,6 +277,42 @@ const profilesKind = (withPin: boolean): Kind => ({
   },
 });
 
+// ───────────────────────── Notificaciones de los perfiles ─────────────────────────
+
+/** La hora de lectura va por tramos de 30 min: así un número que no cambia no se sube a cada lectura. */
+const OBSERVED_BUCKET_MS = 30 * 60 * 1000;
+const bucketOf = (value: number): string => iso(Math.floor(value / OBSERVED_BUCKET_MS) * OBSERVED_BUCKET_MS);
+
+const notificationRow = (profileId: string, count: number, observedAt: string): Row => ({
+  profile_id: profileId,
+  notif_count: count,
+  observed_at: observedAt,
+});
+
+const notificationsKind: Kind = {
+  key: 'notifications',
+  table: 'profile_notifications',
+  pk: 'profile_id',
+  softDelete: true,
+  singleton: false,
+  fromSnapshot: (snapshot) =>
+    // Los perfiles compartidos contigo no son tuyos en la nube: sus notificaciones no se suben
+    snapshot.profiles
+      .filter((p: BrowserProfile) => p.notificationsAt !== undefined && !p.sharedFrom)
+      .map((p) => item(p.id, notificationRow(p.id, p.notificationCount ?? 0, bucketOf(p.notificationsAt!)))),
+  // La nube devuelve la fecha con otro formato: se normaliza para que el hash coincida con el local
+  fromRemote: (r) => item(r.profile_id, notificationRow(r.profile_id, r.notif_count ?? 0, iso(ms(r.observed_at)))),
+  addToChanges(changes, upserts, removeIds) {
+    const target = (changes.notifications ??= { upsert: [], removeIds: [] });
+    target.upsert.push(
+      ...upserts.map(
+        (i): SyncedNotification => ({ profileId: i.id, count: i.row.notif_count, observedAt: ms(i.row.observed_at) })
+      )
+    );
+    target.removeIds.push(...removeIds);
+  },
+};
+
 // ───────────────────────── Enlaces de la barra lateral ─────────────────────────
 
 const sidebarLinksKind: Kind = {
@@ -322,6 +359,8 @@ const userSettings: Kind = {
           show_dashboard: pp.showDashboard ?? true,
           show_post_helper: pp.showPostHelper ?? true,
           show_directory: !!pp.showDirectory,
+          label_filters: pp.labelFilters ?? {},
+          control_panel_config: pp.controlPanelConfig ?? null,
           ext_ublock_origin_lite: !!pp.extensionsConfig?.ublockOriginLite,
           ext_twitter_control: !!pp.extensionsConfig?.twitterControl,
         },
@@ -343,6 +382,8 @@ const userSettings: Kind = {
         show_dashboard: !!r.show_dashboard,
         show_post_helper: !!r.show_post_helper,
         show_directory: !!r.show_directory,
+        label_filters: r.label_filters ?? {},
+        control_panel_config: r.control_panel_config ?? null,
         ext_ublock_origin_lite: !!r.ext_ublock_origin_lite,
         ext_twitter_control: !!r.ext_twitter_control,
       },
@@ -365,6 +406,8 @@ const userSettings: Kind = {
         showDashboard: r.show_dashboard,
         showPostHelper: r.show_post_helper,
         showDirectory: r.show_directory,
+        labelFilters: r.label_filters ?? {},
+        controlPanelConfig: r.control_panel_config ?? undefined,
         extensionsConfig: { ublockOriginLite: r.ext_ublock_origin_lite, twitterControl: r.ext_twitter_control },
         ...(it.children.length > 0 ? { sidebarOrder: it.children.map((c) => c.item_key) } : {}),
       },
@@ -665,6 +708,8 @@ export function buildKinds(dek: Uint8Array | null): Kind[] {
     folders,
     ...(dek ? [secretKind(dek, 'pw'), secretKind(dek, 'mail')] : []),
     profilesKind(!!dek),
+    // Después de los perfiles: apunta a ellos con una clave foránea
+    notificationsKind,
     draftsKind,
     sidebarLinksKind,
     userSettings,

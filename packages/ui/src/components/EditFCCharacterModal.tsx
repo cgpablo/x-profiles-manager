@@ -9,6 +9,7 @@ import type { BrowserProfile, FCCharacterInfo } from '@xpm/core';
 import { usePlatformAPI } from '../hooks/usePlatformAPI';
 import { useModalClose } from '../hooks/useModalClose';
 import './EditFCCharacterModal.css';
+import { useT } from '../i18n';
 
 type Network = 'ig' | 'x' | 'tiktok';
 const NETWORKS: Array<{ id: Network; label: string }> = [
@@ -24,6 +25,7 @@ interface EditFCCharacterModalProps {
 }
 
 export default function EditFCCharacterModal({ profile, onClose, onSaved }: EditFCCharacterModalProps) {
+  const t = useT();
   const platformAPI = usePlatformAPI();
   const modalRef = useModalClose({ onClose });
 
@@ -45,14 +47,14 @@ export default function EditFCCharacterModal({ profile, onClose, onSaved }: Edit
 
   /* --- social handlers --- */
   const handleAddTag = () => {
-    const t = handleInput.trim();
-    if (t && !tags[network].includes(t)) {
-      setTags({ ...tags, [network]: [...tags[network], t] });
+    const h = handleInput.trim();
+    if (h && !tags[network].includes(h)) {
+      setTags({ ...tags, [network]: [...tags[network], h] });
       setHandleInput('');
     }
   };
   const handleRemoveTag = (n: Network, tag: string) =>
-    setTags({ ...tags, [n]: tags[n].filter((t) => t !== tag) });
+    setTags({ ...tags, [n]: tags[n].filter((x) => x !== tag) });
 
   /* --- others (sc) handlers --- */
   const handleAddLink = () => {
@@ -91,14 +93,14 @@ export default function EditFCCharacterModal({ profile, onClose, onSaved }: Edit
       <div className="modal-content fc-modal" ref={modalRef}>
         {/* Header */}
         <div className="modal-header">
-          <h2>Add Faceclaim Info to <span style={{ color: 'var(--primary)' }}>{profile.name}</span></h2>
+          <h2>{t('Add Faceclaim Info to')} <span style={{ color: 'var(--primary)' }}>{profile.name}</span></h2>
           <button className="modal-close" onClick={onClose}><X size={14} weight="Outline" /></button>
         </div>
 
         <div className="modal-form fc-modal-form">
           {/* social handles: network selector + handle */}
           <div className="fc-field-group">
-            <label className="fc-field-label">social</label>
+            <label className="fc-field-label">{t('social')}</label>
             <div className="fc-input-row">
               <select
                 className="fc-input fc-network-select"
@@ -114,7 +116,7 @@ export default function EditFCCharacterModal({ profile, onClose, onSaved }: Edit
                 value={handleInput}
                 onChange={(e) => setHandleInput(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddTag(); } }}
-                placeholder={`Add ${NETWORKS.find((n) => n.id === network)!.label} handle...`}
+                placeholder={t('Add {network} handle...', { network: NETWORKS.find((n) => n.id === network)!.label })}
                 disabled={loading}
               />
               <button
@@ -123,11 +125,11 @@ export default function EditFCCharacterModal({ profile, onClose, onSaved }: Edit
                 onClick={handleAddTag}
                 disabled={!handleInput.trim() || loading}
               >
-                Add
+                {t('Add')}
               </button>
             </div>
             <div className="fc-tags-list">
-              {NETWORKS.every((n) => tags[n.id].length === 0) && <span className="fc-hint">No tags yet</span>}
+              {NETWORKS.every((n) => tags[n.id].length === 0) && <span className="fc-hint">{t('No tags yet')}</span>}
               {NETWORKS.map((n) => tags[n.id].map((tag) => (
                 <span key={`${n.id}:${tag}`} className="fc-tag-chip">
                   <span className="fc-tag-network">{n.label}</span>
@@ -136,7 +138,7 @@ export default function EditFCCharacterModal({ profile, onClose, onSaved }: Edit
                     type="button"
                     className="btn-fc-remove"
                     onClick={() => handleRemoveTag(n.id, tag)}
-                    aria-label={`Remove ${tag}`}
+                    aria-label={t('Remove {tag}', { tag })}
                   >
                     <X size={14} weight="Outline" />
                   </button>
@@ -147,14 +149,14 @@ export default function EditFCCharacterModal({ profile, onClose, onSaved }: Edit
 
           {/* others (formerly sc) section */}
           <div className="fc-field-group">
-            <label className="fc-field-label">others</label>
+            <label className="fc-field-label">{t('others')}</label>
             <div className="fc-input-row fc-input-row-sc">
               <input
                 type="text"
                 className="fc-input"
                 value={scText}
                 onChange={(e) => setScText(e.target.value)}
-                placeholder="Label..."
+                placeholder={t('Label...')}
                 disabled={loading}
               />
               <input
@@ -163,7 +165,7 @@ export default function EditFCCharacterModal({ profile, onClose, onSaved }: Edit
                 value={scUrl}
                 onChange={(e) => setScUrl(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddLink(); } }}
-                placeholder="Link (URL)..."
+                placeholder={t('Link (URL)...')}
                 disabled={loading}
               />
               <button
@@ -172,11 +174,11 @@ export default function EditFCCharacterModal({ profile, onClose, onSaved }: Edit
                 onClick={handleAddLink}
                 disabled={!scText.trim() || !scUrl.trim() || loading}
               >
-                Add
+                {t('Add')}
               </button>
             </div>
             <div className="fc-links-list">
-              {scLinks.length === 0 && <span className="fc-hint">No links yet</span>}
+              {scLinks.length === 0 && <span className="fc-hint">{t('No links yet')}</span>}
               {scLinks.map((item, i) => (
                 <div key={i} className="fc-link-row">
                   <span className="fc-link-text">{item.text}</span>
@@ -192,7 +194,7 @@ export default function EditFCCharacterModal({ profile, onClose, onSaved }: Edit
                     type="button"
                     className="btn-fc-remove"
                     onClick={() => handleRemoveLink(i)}
-                    aria-label="Remove link"
+                    aria-label={t('Remove link')}
                   >
                     <X size={14} weight="Outline" />
                   </button>
@@ -204,10 +206,10 @@ export default function EditFCCharacterModal({ profile, onClose, onSaved }: Edit
           {/* Actions */}
           <div className="modal-actions">
             <button type="button" className="btn-secondary" onClick={onClose} disabled={loading}>
-              Cancel
+              {t('Cancel')}
             </button>
             <button type="button" className="btn-primary" onClick={handleSave} disabled={loading}>
-              {loading ? 'Saving...' : 'Save'}
+              {loading ? t('Saving...') : t('Save')}
             </button>
           </div>
         </div>

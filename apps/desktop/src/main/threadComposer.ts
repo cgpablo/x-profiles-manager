@@ -3,7 +3,10 @@
  * No publica nada: el usuario revisa y pulsa "Post all".
  */
 
-type Send = (method: string, params?: any) => Promise<any>;
+export type Send = (method: string, params?: any) => Promise<any>;
+
+/** Destino CDP: un websocket (Chrome externo) o un ejecutor propio (el navegador integrado, que usa `webContents.debugger`). */
+export type CdpTarget = string | { run<T>(task: (send: Send) => Promise<T>, timeoutMs: number): Promise<T | null> };
 
 const log = (message: string) => console.log(`[Thread] ${message}`);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -31,7 +34,8 @@ const graphemes = (text: string): string[] =>
     : Array.from(text);
 
 /** Ejecuta `task` sobre un websocket CDP. Resuelve a null si el socket falla o se agota el tiempo. */
-export function runCdp<T>(wsUrl: string, task: (send: Send) => Promise<T>, timeoutMs = 90000): Promise<T | null> {
+export function runCdp<T>(wsUrl: CdpTarget, task: (send: Send) => Promise<T>, timeoutMs = 90000): Promise<T | null> {
+  if (typeof wsUrl !== 'string') return wsUrl.run(task, timeoutMs);
   const WebSocket = require('ws');
   return new Promise((resolve) => {
     const ws = new WebSocket(wsUrl);
@@ -252,7 +256,7 @@ function createDriver(send: Send, trace: string[]) {
 
 /** Ejecuta `task` con un driver y lanza un Error (con traza) si falla. */
 async function runDriven(
-  wsUrl: string,
+  wsUrl: CdpTarget,
   timeoutMs: number,
   task: (driver: ReturnType<typeof createDriver>, fail: (reason: string) => false) => Promise<boolean>
 ): Promise<void> {
@@ -276,7 +280,7 @@ async function runDriven(
 }
 
 /** Rellena el hilo. Lanza un Error con el motivo si no se pudo. */
-export async function fillThread(wsUrl: string, posts: string[], imagePaths: string[] = []): Promise<void> {
+export async function fillThread(wsUrl: CdpTarget, posts: string[], imagePaths: string[] = []): Promise<void> {
   const timeoutMs = BASE_TIMEOUT_MS + posts.join('').length * PER_CHAR_TIMEOUT_MS;
   await runDriven(wsUrl, timeoutMs + imagePaths.length * 15000, async ({ evaluate, waitFor, mark, humanClick, typeInEditor, attachImages }, fail) => {
     for (let i = 0; i < posts.length; i++) {
@@ -335,7 +339,7 @@ const QUOTE_ITEM_CENTER = `(() => {
  * En la página del tweet: pulsa repostear, elige "Quote" y escribe el texto en el compositor.
  * Lanza un Error con el motivo si no se pudo. No publica.
  */
-export async function fillQuote(wsUrl: string, tweetId: string, text: string, imagePaths: string[] = []): Promise<void> {
+export async function fillQuote(wsUrl: CdpTarget, tweetId: string, text: string, imagePaths: string[] = []): Promise<void> {
   const timeoutMs = BASE_TIMEOUT_MS + text.length * PER_CHAR_TIMEOUT_MS;
   await runDriven(wsUrl, timeoutMs + imagePaths.length * 15000, async ({ evaluate, waitFor, mark, humanClick, typeInEditor, attachImages }, fail) => {
     await mark('tweet page');
@@ -385,7 +389,7 @@ export async function fillQuote(wsUrl: string, tweetId: string, text: string, im
  * En la página del tweet: escribe la respuesta en el cuadro de respuesta en línea y adjunta las imágenes.
  * Lanza un Error con el motivo si no se pudo. No publica.
  */
-export async function fillReply(wsUrl: string, text: string, imagePaths: string[] = []): Promise<void> {
+export async function fillReply(wsUrl: CdpTarget, text: string, imagePaths: string[] = []): Promise<void> {
   const timeoutMs = BASE_TIMEOUT_MS + text.length * PER_CHAR_TIMEOUT_MS + imagePaths.length * 15000;
   await runDriven(wsUrl, timeoutMs, async ({ evaluate, mark, typeInEditor, attachImages }, fail) => {
     await mark('tweet page');
@@ -403,11 +407,11 @@ export async function fillReply(wsUrl: string, text: string, imagePaths: string[
 
 /** Espera a que una pestaña esté en el compositor de X y devuelve su websocket CDP. */
 export async function waitForComposerTab(
-  fetchPages: () => Promise<Array<{ url: string; type: string; webSocketDebuggerUrl?: string }>>,
+  fetchPages: () => Promise<Array<{ url: string; type: string; webSocketDebuggerUrl?: CdpTarget }>>,
   timeoutMs = 25000,
   urlPart = '/compose/',
   what = 'The X composer did not open (not logged in?)'
-): Promise<string> {
+): Promise<CdpTarget> {
   const end = Date.now() + timeoutMs;
   let lastUrls: string[] = [];
   while (Date.now() < end) {

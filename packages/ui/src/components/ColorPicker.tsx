@@ -6,6 +6,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { Gear, X } from 'reicon-react';
 import ColorPickerGradient from './ColorPickerGradient';
 import './ColorPicker.css';
+import { useT } from '../i18n';
 
 interface ColorPickerProps {
   value: string;
@@ -25,6 +26,7 @@ const PRESET_COLORS = [
 ];
 
 export default function ColorPicker({ value, onChange, disabled = false }: ColorPickerProps) {
+  const t = useT();
    const [pending, setPending] = useState(value);
    const [showGradientPicker, setShowGradientPicker] = useState(false);
 
@@ -90,7 +92,7 @@ export default function ColorPicker({ value, onChange, disabled = false }: Color
            }
            onClick={handleOpenGradientPicker}
            disabled={disabled}
-           title="Custom color"
+           title={t('Custom color')}
          >
             <Gear size={14} weight="Outline" />
          </button>
@@ -101,7 +103,7 @@ export default function ColorPicker({ value, onChange, disabled = false }: Color
          <div className="color-modal-overlay" onClick={handleCancelGradientPicker}>
            <div className="color-modal-content" onClick={(e) => e.stopPropagation()}>
              <div className="color-modal-header">
-               <h3>Select Color</h3>
+               <h3>{t('Select Color')}</h3>
                <button className="color-modal-close" onClick={handleCancelGradientPicker}>
                   <X size={14} weight="Outline" />
                </button>

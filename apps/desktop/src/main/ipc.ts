@@ -10,6 +10,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
 import { chromeLauncher } from './launcher';
+import { embeddedBrowser } from './embedded/embeddedBrowser';
 import { data } from './storageServices';
 import { backend } from './backend';
 import { beginOAuth, completeOAuth } from './oauthLoopback';
@@ -30,6 +31,8 @@ function applyNativeTheme(theme: string | undefined): void {
     : theme === 'system' ? (nativeTheme.shouldUseDarkColors ? '#000000' : '#f3f4f6')
     : '#15202b';
   BrowserWindow.getAllWindows().forEach((window) => window.setBackgroundColor(background));
+  // El navegador integrado sigue el mismo tema (se lee de los ajustes, que ya están guardados)
+  setImmediate(() => embeddedBrowser.refresh());
 }
 
 /** Registra un canal: devuelve `{ success, data }` o `{ success: false, error }`. */
@@ -139,6 +142,8 @@ export function setupIpcHandlers(): void {
   handle('settings:update', async (updates) => {
     const result = await backend.settings.update(updates);
     if (updates && 'theme' in updates) applyNativeTheme(updates.theme);
+    // El navegador integrado muestra enlaces y tema de los ajustes
+    embeddedBrowser.refresh();
     return result;
   });
   // El tema guardado se aplica a lo nativo desde el arranque
@@ -170,6 +175,8 @@ export function setupIpcHandlers(): void {
   handle('sync:applyRemote', async (changes) => {
     await backend.sync.applyRemote(changes);
     if (changes?.settings && 'theme' in changes.settings) applyNativeTheme(changes.settings.theme);
+    // Ajustes (tema, enlaces) y notificaciones que llegan de otros dispositivos
+    embeddedBrowser.refresh();
   });
 
   // ====== FOLDER HANDLERS ======
@@ -194,7 +201,12 @@ export function setupIpcHandlers(): void {
 
   handle('auth:begin', () => beginOAuth());
   handle('auth:complete', (authUrl: string) => completeOAuth(authUrl));
-  handleBool('system:clearAllData', () => backend.system.clearAllData());
+  handleBool('system:clearAllData', async () => {
+    const cleared = await backend.system.clearAllData();
+    await embeddedBrowser.clearAllData();
+    return cleared;
+  });
+  handle('embedded:openDataDir', () => embeddedBrowser.openDataDir());
 
   // ====== DIALOG HANDLERS ======
 

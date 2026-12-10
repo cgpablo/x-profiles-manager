@@ -8,12 +8,13 @@ import SidebarDashboard from './SidebarDashboard';
 import SidebarFolders from './SidebarFolders';
 import SidebarPasswordManager from './SidebarPasswordManager';
 import SidebarMailManager from './SidebarMailManager';
+import SidebarSharedAccounts from './SidebarSharedAccounts';
 import SidebarCharacterHub from './SidebarCharacterHub';
-import SidebarLinkItem from './SidebarLinkItem';
+import SidebarExternalLinks from './SidebarExternalLinks';
 import SidebarSettings from './SidebarSettings';
 import SidebarPostHelper from './SidebarPostHelper';
 import { NavigationContext, SidebarLayoutContext } from '../navigation';
-import { ProfileLabelFilterContext, hiddenFolderIds, isFolderVisible, isProfileShown } from '../profileLabels';
+import { ProfileLabelFilterContext, ROOT_SCOPE, hiddenFolderIds, isFolderVisible, isProfileShown, profileScope } from '../profileLabels';
 import type { SidebarItemId } from '../sidebarLayout';
 import './Sidebar.css';
 
@@ -90,19 +91,20 @@ export default function Sidebar({
   onDeleteProfile,
   onToggleStar,
 }: SidebarProps) {
-  const { goToPostHelper } = useContext(NavigationContext);
-  const { order, showPostHelper, links } = useContext(SidebarLayoutContext);
-  const { visibleLabels } = useContext(ProfileLabelFilterContext);
+  const { goToPostHelper, goToSharedAccounts } = useContext(NavigationContext);
+  const { order, showPostHelper, showSharedAccounts, showExternalLinks, externalLinksCollapsed, toggleExternalLinksCollapsed, links } = useContext(SidebarLayoutContext);
+  const { labelsFor } = useContext(ProfileLabelFilterContext);
+  const rootLabels = labelsFor(ROOT_SCOPE);
 
   // Los perfiles con una etiqueta oculta no aparecen en la barra lateral; los contadores se recalculan sin ellos
   // Una carpeta con una etiqueta oculta desaparece con los perfiles que contiene
-  const hiddenFolders = hiddenFolderIds(folders, visibleLabels);
-  const visibleFolders = folders.filter((f) => isFolderVisible(f, visibleLabels));
-  const visibleProfiles = profiles.filter((p) => isProfileShown(p, hiddenFolders, visibleLabels));
+  const hiddenFolders = hiddenFolderIds(folders, rootLabels);
+  const visibleFolders = folders.filter((f) => isFolderVisible(f, rootLabels));
+  const visibleProfiles = profiles.filter((p) => isProfileShown(p, hiddenFolders, labelsFor(profileScope(p))));
   const visibleCountByFolder = new Map<string | undefined, number>();
   for (const p of visibleProfiles) visibleCountByFolder.set(p.folderId, (visibleCountByFolder.get(p.folderId) || 0) + 1);
   const visibleOrdered = orderedProfiles
-    ? new Map(Array.from(orderedProfiles, ([key, list]) => [key, list.filter((p) => isProfileShown(p, hiddenFolders, visibleLabels))] as const))
+    ? new Map(Array.from(orderedProfiles, ([key, list]) => [key, list.filter((p) => isProfileShown(p, hiddenFolders, labelsFor(profileScope(p))))] as const))
     : undefined;
   const renderItem = (id: SidebarItemId): React.ReactNode => {
     switch (id) {
@@ -114,15 +116,18 @@ export default function Sidebar({
         return showPasswordManager ? <SidebarPasswordManager key={id} onNavigate={onGoToPasswordManager} /> : null;
       case 'mail-manager':
         return showMailManager ? <SidebarMailManager key={id} onNavigate={onGoToMailManager} /> : null;
+      case 'shared-accounts':
+        return showSharedAccounts ? <SidebarSharedAccounts key={id} onNavigate={goToSharedAccounts} /> : null;
       case 'character-hub':
         return showCharacterHub ? <SidebarCharacterHub key={id} onNavigate={onGoToCharacterHub} /> : null;
+      case 'external-links': {
+        const visibleLinks = links.filter((l) => l.visible);
+        return showExternalLinks && visibleLinks.length > 0 ? <SidebarExternalLinks key={id} links={visibleLinks} collapsed={externalLinksCollapsed} onToggle={toggleExternalLinksCollapsed} /> : null;
+      }
       case 'settings':
         return <SidebarSettings key={id} onOpenSettings={onOpenSettings} />;
-      default: {
-        // Cualquier otro id es un enlace del usuario
-        const link = links.find((l) => l.id === id);
-        return link && link.visible ? <SidebarLinkItem key={id} link={link} /> : null;
-      }
+      default:
+        return null;
     }
   };
 

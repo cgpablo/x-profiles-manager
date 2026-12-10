@@ -80,11 +80,19 @@ export type SyncedProfile = Pick<BrowserProfile, 'id' | 'name' | 'color' | 'icon
     >
   >;
 
+/** Notificaciones pendientes de un perfil tal como se vieron en algún dispositivo de la cuenta. */
+export interface SyncedNotification {
+  profileId: string;
+  count: number;
+  observedAt: number;
+}
+
 export interface SyncRemoteChanges {
   folders: { upsert: ProfileFolder[]; removeIds: string[] };
   profiles: { upsert: SyncedProfile[]; removeIds: string[] };
   drafts?: { upsert: PostDraft[]; removeIds: string[] };
   sidebarLinks?: { upsert: SidebarLink[]; removeIds: string[] };
+  notifications?: { upsert: SyncedNotification[]; removeIds: string[] };
   passwords?: { upsert: SyncedPassword[]; removeIds: string[] };
   mails?: { upsert: SyncedMail[]; removeIds: string[] };
   /** Solo los ajustes que vienen de la nube: se mezclan con los locales, sin pisar el resto. */

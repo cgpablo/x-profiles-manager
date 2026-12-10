@@ -10,6 +10,7 @@ import { usePlatformAPI } from '../hooks/usePlatformAPI';
 import { notifyLocalDataChanged } from '../dataEvents';
 import './CharacterInfoModal.css';
 import './CharacterHub.css';
+import { useT } from '../i18n';
 
 interface CharacterInfoModalProps {
   profile: BrowserProfile;
@@ -17,6 +18,7 @@ interface CharacterInfoModalProps {
 }
 
 export default function CharacterInfoModal({ profile: initialProfile, onClose }: CharacterInfoModalProps) {
+  const t = useT();
   const platformAPI = usePlatformAPI();
   const [profile, setProfile] = useState(initialProfile);
   const [editing, setEditing] = useState(false);
@@ -60,20 +62,20 @@ export default function CharacterInfoModal({ profile: initialProfile, onClose }:
       <div className="char-info-modal" onClick={(e) => e.stopPropagation()}>
 
         <div className="char-info-header">
-          <h3 className="char-info-title">{profile.name.toUpperCase()} INFO</h3>
+          <h3 className="char-info-title">{t('{name} INFO', { name: profile.name.toUpperCase() })}</h3>
           <div className="char-info-toolbar">
             {!profile.sharedFrom && (
               <button className="char-info-add-btn" onClick={() => setEditing(true)}>
-                + Add sources
+                {t('+ Add sources')}
               </button>
             )}
-            <button className="char-info-close-btn" onClick={onClose} aria-label="Close">×</button>
+            <button className="char-info-close-btn" onClick={onClose} aria-label={t('Close')}>×</button>
           </div>
         </div>
 
         <div className="char-info-body">
           {!hasAny && (
-            <p className="ch-fc-empty char-info-empty-msg">No character info registered for this profile.</p>
+            <p className="ch-fc-empty char-info-empty-msg">{t('No character info registered for this profile.')}</p>
           )}
 
           {hasAny && (
@@ -87,7 +89,7 @@ export default function CharacterInfoModal({ profile: initialProfile, onClose }:
                         key={i}
                         className="ch-fc-tag ch-fc-tag-link"
                         onClick={() => openExternal(`https://www.instagram.com/${tag}/`)}
-                        title={`Open @${tag} on Instagram`}
+                        title={t('Open @{tag} on Instagram', { tag })}
                       >
                         {tag}
                       </button>
@@ -105,7 +107,7 @@ export default function CharacterInfoModal({ profile: initialProfile, onClose }:
                         key={i}
                         className="ch-fc-tag ch-fc-tag-link"
                         onClick={() => openExternal(`https://x.com/${tag}`)}
-                        title={`Open @${tag} on X`}
+                        title={t('Open @{tag} on X', { tag })}
                       >
                         {tag}
                       </button>
@@ -123,7 +125,7 @@ export default function CharacterInfoModal({ profile: initialProfile, onClose }:
                         key={i}
                         className="ch-fc-tag ch-fc-tag-link"
                         onClick={() => openExternal(`https://www.tiktok.com/@${tag.replace(/^@/, '')}`)}
-                        title={`Open @${tag} on TikTok`}
+                        title={t('Open @{tag} on TikTok', { tag })}
                       >
                         {tag}
                       </button>
@@ -134,7 +136,7 @@ export default function CharacterInfoModal({ profile: initialProfile, onClose }:
 
               {hasSc && (
                 <div className="ch-fc-row">
-                  <span className="ch-fc-label">others</span>
+                  <span className="ch-fc-label">{t('others')}</span>
                   <div className="ch-fc-links">
                     {fcInfo!.sc!.map((item, i) => (
                       <button
