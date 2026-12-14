@@ -48,6 +48,7 @@ object NativeTheme {
 
     private const val PREFS = "native_theme"
     private const val KEY = "theme"
+    private const val LANG_KEY = "language"
 
     fun interface Listener {
         fun onChanged()
@@ -59,6 +60,11 @@ object NativeTheme {
 
     @Volatile
     var palette: Palette = DIM
+        private set
+
+    /** Idioma de la app (`es` o `en`): los textos nativos del panel lo siguen. */
+    @Volatile
+    var language: String = "en"
         private set
 
     private var loaded = false
@@ -73,7 +79,17 @@ object NativeTheme {
     fun load(context: Context) {
         if (loaded) return
         loaded = true
-        palette = paletteFor(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null))
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        palette = paletteFor(prefs.getString(KEY, null))
+        language = if (prefs.getString(LANG_KEY, null) == "es") "es" else "en"
+    }
+
+    fun setLanguage(context: Context, lang: String) {
+        val next = if (lang == "es") "es" else "en"
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(LANG_KEY, next).apply()
+        if (next == language) return
+        language = next
+        listeners.forEach { it.onChanged() }
     }
 
     fun set(context: Context, name: String) {

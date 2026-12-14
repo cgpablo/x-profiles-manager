@@ -34,7 +34,7 @@ object DownloadHandler {
                     false
                 }
                 activity.runOnUiThread {
-                    val msg = if (ok) "Guardado en Descargas: $name" else "No se pudo guardar $name"
+                    val msg = if (ok) tt("Guardado en Descargas: $name", "Saved to Downloads: $name") else tt("No se pudo guardar $name", "Could not save $name")
                     Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
                 }
             }.start()

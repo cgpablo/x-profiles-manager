@@ -381,7 +381,7 @@ class BrowserActivity : AppCompatActivity() {
                 row.addView(android.widget.ImageView(this).apply {
                     setImageResource(R.drawable.ic_close)
                     setColorFilter(c.muted)
-                    contentDescription = "Cerrar pestaña"
+                    contentDescription = tt("Cerrar pestaña", "Close tab")
                     setPadding((7 * dp).toInt(), (7 * dp).toInt(), (7 * dp).toInt(), (7 * dp).toInt())
                     setOnClickListener { onClose() }
                 }, LinearLayout.LayoutParams((28 * dp).toInt(), (28 * dp).toInt()).apply { marginEnd = (6 * dp).toInt() })
@@ -403,9 +403,9 @@ class BrowserActivity : AppCompatActivity() {
             if (selected) selectedView = tab
         }
 
-        addTab("Principal", ps.activeTab == null, false, { SessionRegistry.selectTab(ps, null) }, null, pinned = true)
+        addTab(tt("Principal", "Main"), ps.activeTab == null, false, { SessionRegistry.selectTab(ps, null) }, null, pinned = true)
         for (tab in ps.tabs.toList()) {
-            val title = tab.title.ifEmpty { runCatching { android.net.Uri.parse(tab.url).host }.getOrNull() ?: "Pestaña" }
+            val title = tab.title.ifEmpty { runCatching { android.net.Uri.parse(tab.url).host }.getOrNull() ?: tt("Pestaña", "Tab") }
             addTab(title, ps.activeTab === tab, tab.gecko == null, { SessionRegistry.selectTab(ps, tab) }, { SessionRegistry.closeTab(ps, tab) }, Favicons.cached(tab.url), tab)
         }
         // El + va justo después de la última pestaña
@@ -414,7 +414,7 @@ class BrowserActivity : AppCompatActivity() {
             setTextColor(c.primary)
             textSize = 20f
             gravity = Gravity.CENTER
-            contentDescription = "Nueva pestaña"
+            contentDescription = tt("Nueva pestaña", "New tab")
             setOnClickListener { SessionRegistry.openTab(ps, XUrls.HOME, activate = true) }
             // Pulsación larga: pedir la dirección de la pestaña nueva
             setOnLongClickListener {
@@ -456,7 +456,7 @@ class BrowserActivity : AppCompatActivity() {
                 background = pill(c.bar, c.border, 18f)
             }
             card.addView(TextView(this).apply {
-                text = "NUEVA PESTAÑA"
+                text = tt("NUEVA PESTAÑA", "NEW TAB")
                 setTextColor(c.muted)
                 textSize = 11f
                 letterSpacing = 0.08f
@@ -468,7 +468,7 @@ class BrowserActivity : AppCompatActivity() {
                 setSelectAllOnFocus(true)
                 setTextColor(c.text)
                 setHintTextColor(c.muted)
-                hint = "Dirección o búsqueda"
+                hint = tt("Dirección o búsqueda", "Address or search")
                 textSize = 14f
                 isSingleLine = true
                 inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
@@ -497,8 +497,8 @@ class BrowserActivity : AppCompatActivity() {
                     setOnClickListener { onClick() }
                 }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (!primary) marginEnd = (10 * dp).toInt() })
             }
-            button("Cancelar", primary = false) { dialog.dismiss() }
-            button("Abrir", primary = true) { open() }
+            button(tt("Cancelar", "Cancel"), primary = false) { dialog.dismiss() }
+            button(tt("Abrir", "Open"), primary = true) { open() }
             card.addView(buttons, LinearLayout.LayoutParams(-1, -2))
 
             field.setOnEditorActionListener { _, actionId, _ ->
@@ -536,7 +536,7 @@ class BrowserActivity : AppCompatActivity() {
                 background = pill(c.bar, c.border, 18f)
             }
             card.addView(TextView(this).apply {
-                text = "ENLACE"
+                text = tt("ENLACE", "LINK")
                 setTextColor(c.muted)
                 textSize = 11f
                 letterSpacing = 0.08f
@@ -580,15 +580,15 @@ class BrowserActivity : AppCompatActivity() {
                 }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = (6 * dp).toInt() })
                 actions.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
             }
-            action(R.drawable.ic_open_new, "Pestaña nueva", primary = true) {
+            action(R.drawable.ic_open_new, tt("Pestaña nueva", "New tab"), primary = true) {
                 SessionRegistry.openTab(ps, uri, activate = false)
-                Toast.makeText(this, "Abierto en una pestaña nueva", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, tt("Abierto en una pestaña nueva", "Opened in a new tab"), Toast.LENGTH_SHORT).show()
             }
-            action(R.drawable.ic_arrow_forward, "Abrir aquí", primary = false) { ps.displayed.loadUri(uri) }
-            action(R.drawable.ic_copy, "Copiar", primary = false) {
+            action(R.drawable.ic_arrow_forward, tt("Abrir aquí", "Open here"), primary = false) { ps.displayed.loadUri(uri) }
+            action(R.drawable.ic_copy, tt("Copiar", "Copy"), primary = false) {
                 val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("enlace", uri))
-                Toast.makeText(this, "Enlace copiado", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, tt("Enlace copiado", "Link copied"), Toast.LENGTH_SHORT).show()
             }
             card.addView(actions, LinearLayout.LayoutParams(-1, -2))
 
@@ -721,9 +721,24 @@ class BrowserActivity : AppCompatActivity() {
             isAppearanceLightStatusBars = c.light
             isAppearanceLightNavigationBars = c.light
         }
+        applyStrings()
         panel.render()
         renderChips()
         renderTabs()
+    }
+
+    /** Textos de los controles del layout, en el idioma de la app. */
+    private fun applyStrings() {
+        findViewById<TextView>(R.id.btnManager).text = tt("‹ Gestor", "‹ Manager")
+        findViewById<View>(R.id.btnPanel).contentDescription = tt("Panel de perfiles", "Profiles panel")
+        findViewById<View>(R.id.btnBack).contentDescription = tt("Atrás", "Back")
+        findViewById<View>(R.id.btnForward).contentDescription = tt("Adelante", "Forward")
+        findViewById<View>(R.id.btnReload).contentDescription = tt("Recargar", "Reload")
+        findViewById<android.widget.EditText>(R.id.urlField).hint = tt("Busca en Google o escribe una dirección", "Search Google or type an address")
+        findViewById<TextView>(R.id.btnClosePopup).text = tt("Cerrar", "Close")
+        findViewById<TextView>(R.id.popupTabCpt).text = "Control Panel"
+        val update = findViewById<TextView>(R.id.btnUpdateExt)
+        if (update.isEnabled) update.text = tt("Actualizar", "Update")
     }
 
     // ---- Panel lateral de perfiles (ancho ajustable arrastrando el divisor) ----
@@ -945,7 +960,7 @@ class BrowserActivity : AppCompatActivity() {
             val close = android.widget.ImageView(this).apply {
                 setImageResource(R.drawable.ic_close)
                 setColorFilter(textColor)
-                contentDescription = "Cerrar perfil"
+                contentDescription = tt("Cerrar perfil", "Close profile")
                 setPadding((6 * dp).toInt(), (7 * dp).toInt(), (8 * dp).toInt(), (7 * dp).toInt())
                 setOnClickListener { SessionRegistry.close(ps.profileId) }
             }
@@ -1025,18 +1040,18 @@ class BrowserActivity : AppCompatActivity() {
         // Una pestaña de YouTube se puede devolver al reproductor pequeño del panel
         val youtubeTab = currentSession()?.activeTab?.takeIf { XUrls.isYouTube(it.url) }
         if (youtubeTab != null) {
-            item(R.drawable.ic_arrow_forward, "Enviar al reproductor del panel") {
+            item(R.drawable.ic_arrow_forward, tt("Enviar al reproductor del panel", "Send to the panel player")) {
                 val ps = currentSession() ?: return@item
                 val url = youtubeTab.url
                 SessionRegistry.closeTab(ps, youtubeTab)
-                openMini(ps, url)
+                openMini(ps, url, force = true)
             }
         }
-        item(R.drawable.ic_login, "Iniciar sesión automático") { requestAutoLogin() }
+        item(R.drawable.ic_login, tt("Iniciar sesión automático", "Auto login")) { requestAutoLogin() }
         if (!currentSession()?.chatPin.isNullOrEmpty()) {
             item(R.drawable.ic_chat, "Chat / PIN") { currentSession()?.let { XFlows.openChat(it, it.chatPin) } }
         }
-        item(R.drawable.ic_tune, "Extensiones") { showOptionsPage() }
+        item(R.drawable.ic_tune, tt("Extensiones", "Extensions")) { showOptionsPage() }
         popup.showAsDropDown(anchor, 0, (4 * dp).toInt(), Gravity.END)
     }
 
@@ -1045,7 +1060,7 @@ class BrowserActivity : AppCompatActivity() {
         val user = ps.username
         val pass = ps.password
         if (user.isNullOrEmpty() || pass.isNullOrEmpty()) {
-            Toast.makeText(this, "Este perfil no tiene usuario y contraseña vinculados", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, tt("Este perfil no tiene usuario y contraseña vinculados", "This profile has no linked username and password"), Toast.LENGTH_LONG).show()
             return
         }
         XFlows.startLogin(ps, user, pass) { }
@@ -1060,7 +1075,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         val session = currentSession() ?: return
         if (!ExtensionBridge.clickAction(session.displayed)) {
-            Toast.makeText(this, "La extensión no está disponible todavía", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, tt("La extensión no está disponible todavía", "The extension is not available yet"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1071,7 +1086,7 @@ class BrowserActivity : AppCompatActivity() {
         popup.contentDelegate = DownloadHandler.contentDelegate
         BrowserEngine.currentRuntime()?.let { popup.open(it) }
         // Gecko no abre esta sesión por su cuenta; y se muestra cuando ya está abierta
-        handler.postDelayed({ showPopup(popup, "Extensión") }, 400)
+        handler.postDelayed({ showPopup(popup, tt("Extensión", "Extension")) }, 400)
         return GeckoResult.fromValue(popup)
     }
 
@@ -1085,7 +1100,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         val runtime = BrowserEngine.currentRuntime()
         if (url == null || runtime == null) {
-            Toast.makeText(this, "La extensión no está disponible todavía", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, tt("La extensión no está disponible todavía", "The extension is not available yet"), Toast.LENGTH_SHORT).show()
             return
         }
         val options = GeckoSession()
@@ -1134,7 +1149,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun optionsTitle(): String {
         val version = ExtensionBridge.extension?.metaData?.version
-        return if (version.isNullOrEmpty()) "Ajustes de la extensión" else "Ajustes de la extensión · v$version"
+        return tt("Ajustes de la extensión", "Extension settings").let { if (version.isNullOrEmpty()) it else "$it · v$version" }
     }
 
     /** Busca una versión nueva de la extensión desde el propio panel de sus ajustes. */
@@ -1147,7 +1162,7 @@ class BrowserActivity : AppCompatActivity() {
             else -> ExtensionBridge.extension?.metaData?.version
         }
         button.isEnabled = false
-        button.text = "Buscando…"
+        button.text = tt("Buscando…", "Checking…")
         val check: ((String?) -> Unit) -> Unit = { done ->
             when (which) {
                 1 -> BrowserEngine.updateUblock(done)
@@ -1158,11 +1173,11 @@ class BrowserActivity : AppCompatActivity() {
         check { version ->
             runOnUiThread {
                 button.isEnabled = true
-                button.text = "Actualizar"
+                button.text = tt("Actualizar", "Update")
                 val message = when {
-                    version == null -> "No se pudo comprobar la actualización"
-                    version != before -> "Extensión actualizada a la versión $version"
-                    else -> "Ya tienes la última versión ($version)"
+                    version == null -> tt("No se pudo comprobar la actualización", "Could not check for updates")
+                    version != before -> tt("Extensión actualizada a la versión $version", "Extension updated to version $version")
+                    else -> tt("Ya tienes la última versión ($version)", "You already have the latest version ($version)")
                 }
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                 if (version != null && version != before && popupSession != null) {
@@ -1188,12 +1203,86 @@ class BrowserActivity : AppCompatActivity() {
             height = minOf((640 * dp).toInt(), resources.displayMetrics.heightPixels - (140 * dp).toInt())
         }
         popupView.setSession(session)
+        buildPopupCard(tab)
         popupOverlay.visibility = View.VISIBLE
+    }
+
+    private var popupCard: View? = null
+
+    private fun youtubeMode(): String = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_YT_MODE, "panel") ?: "panel"
+
+    /** Ajustes propios sobre la página de la extensión: dónde se abre YouTube (pestaña YouTube). */
+    private fun buildPopupCard(tab: Int?) {
+        popupCard?.let { (popupPanel as android.view.ViewGroup).removeView(it) }
+        popupCard = null
+        if (tab != 2) return
+        val c = palette
+        val dp = resources.displayMetrics.density
+        fun px(v: Int) = (v * dp).toInt()
+        fun pill(fill: Int, stroke: Int) = GradientDrawable().apply { cornerRadius = 16 * dp; setColor(fill); setStroke(px(1), stroke) }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(14), px(12), px(14), px(12))
+            background = GradientDrawable().apply { cornerRadius = 12 * dp; setColor(c.bar); setStroke(px(1), c.border) }
+        }
+        fun label(text: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+            this.text = text; textSize = size; setTextColor(color)
+            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        run {
+            val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+            val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            head.addView(label(tt("Dónde se abre YouTube", "Where YouTube opens"), 14f, c.text, true), LinearLayout.LayoutParams(0, -2, 1f))
+            val chevron = label(if (prefs.getBoolean(KEY_YT_COLLAPSED, false)) "▸" else "▾", 18f, c.muted).apply {
+                gravity = Gravity.CENTER
+                contentDescription = tt("Mostrar u ocultar", "Show or hide")
+            }
+            head.addView(chevron, LinearLayout.LayoutParams(px(32), px(32)))
+            card.addView(head)
+            val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val seg = LinearLayout(this).apply { setPadding(px(3), px(3), px(3), px(3)); background = pill(c.surface, c.border) }
+            val hint = label("", 12f, c.muted)
+            val modes = listOf(
+                Triple("panel", tt("Panel lateral", "Side panel"), tt("Un reproductor pequeño debajo de la lista de perfiles, en el panel lateral", "A small player below the profile list in the side panel")),
+                Triple("tab", tt("Pestaña", "Tab"), tt("Una pestaña en el perfil activo", "A tab in the active profile"))
+            )
+            fun refresh() {
+                val current = youtubeMode()
+                seg.removeAllViews()
+                for ((id, name, h) in modes) {
+                    val on = id == current
+                    seg.addView(TextView(this).apply {
+                        text = name; gravity = Gravity.CENTER; textSize = 13f
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        setTextColor(if (on) Color.WHITE else c.muted)
+                        background = if (on) pill(c.primary, c.primary) else null
+                        setOnClickListener { prefs.edit().putString(KEY_YT_MODE, id).apply(); refresh() }
+                    }, LinearLayout.LayoutParams(0, px(36), 1f))
+                    if (on) hint.text = h
+                }
+            }
+            refresh()
+            body.addView(seg, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10); bottomMargin = px(8) })
+            body.addView(hint)
+            body.visibility = if (prefs.getBoolean(KEY_YT_COLLAPSED, false)) View.GONE else View.VISIBLE
+            card.addView(body)
+            head.setOnClickListener {
+                val hide = body.visibility == View.VISIBLE
+                body.visibility = if (hide) View.GONE else View.VISIBLE
+                chevron.text = if (hide) "▸" else "▾"
+                prefs.edit().putBoolean(KEY_YT_COLLAPSED, hide).apply()
+            }
+        }
+        val parent = popupPanel as android.view.ViewGroup
+        parent.addView(card, parent.indexOfChild(popupView), LinearLayout.LayoutParams(-1, -2).apply { setMargins(px(10), px(10), px(10), px(4)) })
+        popupCard = card
     }
 
     private fun closePopup() {
         if (popupOverlay.visibility != View.VISIBLE && popupSession == null) return
         popupOverlay.visibility = View.GONE
+        popupCard?.let { (popupPanel as android.view.ViewGroup).removeView(it) }
+        popupCard = null
         popupView.releaseSession()
         popupSession?.close()
         popupSession = null
@@ -1235,9 +1324,9 @@ class BrowserActivity : AppCompatActivity() {
             contentDescription = description
             setOnClickListener { onClick() }
         }
-        miniWindow = miniButton("↗", "Abrir en una pestaña") { miniToTab() }
-        miniFullButton = miniButton("⛶", "Pantalla completa") { toggleMiniFull() }
-        miniClose = miniButton("✕", "Cerrar reproductor") { closeMini() }
+        miniWindow = miniButton("↗", tt("Abrir en una pestaña", "Open in a tab")) { miniToTab() }
+        miniFullButton = miniButton("⛶", tt("Pantalla completa", "Full screen")) { toggleMiniFull() }
+        miniClose = miniButton("✕", tt("Cerrar reproductor", "Close player")) { closeMini() }
         miniBar.addView(miniTitle, LinearLayout.LayoutParams(0, -2, 1f))
         for (button in listOf(miniWindow, miniFullButton, miniClose)) {
             miniBar.addView(button, LinearLayout.LayoutParams((44 * dp).toInt(), (36 * dp).toInt()).apply { marginStart = (6 * dp).toInt() })
@@ -1276,8 +1365,13 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /** Abre YouTube en el reproductor pequeño del panel (con las cookies del perfil). Devuelve false si no se puede. */
-    fun openMini(ps: ProfileSession, url: String): Boolean {
+    fun openMini(ps: ProfileSession, url: String, force: Boolean = false): Boolean {
         if (!::miniBox.isInitialized) return false
+        // Dónde se abre YouTube: en una pestaña del perfil (Ajustes de las extensiones > YouTube) o en el reproductor del panel
+        if (!force && youtubeMode() == "tab") {
+            SessionRegistry.openTab(ps, url, activate = true, allowMini = false)
+            return true
+        }
         val runtime = BrowserEngine.currentRuntime() ?: return false
         miniProfile = ps
         miniUrl = url
@@ -1367,5 +1461,7 @@ class BrowserActivity : AppCompatActivity() {
         private const val PREFS = "browser_panel"
         private const val KEY_WIDTH = "width"
         private const val KEY_OPEN = "open"
+        private const val KEY_YT_MODE = "youtube_mode"
+        private const val KEY_YT_COLLAPSED = "youtube_mode_collapsed"
     }
 }

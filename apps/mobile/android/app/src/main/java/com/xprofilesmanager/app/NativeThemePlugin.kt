@@ -16,4 +16,10 @@ class NativeThemePlugin : Plugin() {
         (activity as? MainActivity)?.let { main -> main.runOnUiThread { main.useLightSystemBarIcons() } }
         call.resolve()
     }
+
+    @PluginMethod
+    fun setLanguage(call: PluginCall) {
+        NativeTheme.setLanguage(context, call.getString("language") ?: "en")
+        call.resolve()
+    }
 }
