@@ -95,6 +95,7 @@ export default {
   'Platform Preferences': 'Preferencias de la plataforma',
   'Language': 'Idioma',
   'Control Panel for Twitter config': 'Configuración de Control Panel for Twitter',
+  'YouTube extension config': 'Configuración de la extensión de YouTube',
   'Download': 'Descargar',
   'Could not save the file': 'No se pudo guardar el fichero',
   'No file selected': 'Ningún fichero seleccionado',

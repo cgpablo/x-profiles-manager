@@ -350,7 +350,7 @@ export default function Folders({ folders, profiles, selectedFolderId, onSelectF
                                  {sortOrderFolders === null ? 'AZ' : sortOrderFolders === 'asc' ? 'A↓' : 'Z↓'}
                                </button>
                              )}
-                           <ProfileLabelFilterButton profiles={selectedFolderId != null && isFolderView ? folderProfiles : profiles} scope={filterScope} />
+                           <ProfileLabelFilterButton profiles={selectedFolderId == null ? folders : selectedFolderId != null && isFolderView ? folderProfiles : profiles} scope={filterScope} />
                            {selectedFolderHasBrowserActive && selectedFolderId && (
                              <Tooltip text={t('Close all')} position="left">
                                <button

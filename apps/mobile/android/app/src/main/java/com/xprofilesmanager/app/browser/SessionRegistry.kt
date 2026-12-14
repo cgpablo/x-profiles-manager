@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
@@ -78,6 +79,28 @@ object SessionRegistry {
         return count
     }
 
+    /** Mueve un perfil abierto a la posición `toIndex` de la lista de abiertos. */
+    fun moveSession(profileId: String, toIndex: Int) {
+        val list = sessions.toList().toMutableList()
+        val from = list.indexOfFirst { it.first == profileId }
+        if (from < 0) return
+        val item = list.removeAt(from)
+        list.add(toIndex.coerceIn(0, list.size), item)
+        if (list.map { it.first } == sessions.keys.toList()) return
+        sessions.clear()
+        list.forEach { sessions[it.first] = it.second }
+        notifyChanged()
+    }
+
+    /** Mueve una pestaña secundaria a la posición `toIndex` entre las secundarias (la principal queda siempre la primera). */
+    fun moveTab(ps: ProfileSession, tab: Tab, toIndex: Int) {
+        val from = ps.tabs.indexOf(tab)
+        if (from < 0) return
+        ps.tabs.removeAt(from)
+        ps.tabs.add(toIndex.coerceIn(0, ps.tabs.size), tab)
+        BrowserHost.activity?.tabsChanged()
+    }
+
     /** La extensión interna ya está lista: se conecta a las sesiones que ya existían. */
     fun onHelperReady(helper: WebExtension) {
         sessions.values.forEach { ps -> ps.allGeckos().forEach { it.webExtensionController.setMessageDelegate(helper, HelperMessages, "browser") } }
@@ -114,6 +137,12 @@ object SessionRegistry {
                 openTab(ps, uri, activate = true)
                 return GeckoResult.fromValue(null)
             }
+
+            // Un enlace a YouTube desde otra página (también por t.co) se abre en el reproductor pequeño
+            override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
+                val toYouTube = XUrls.isYouTube(request.uri) && !XUrls.isYouTube(ps.lastUrl)
+                return if (toYouTube && BrowserHost.activity?.openMini(ps, request.uri) == true) GeckoResult.fromValue(AllowOrDeny.DENY) else null
+            }
         }
         gecko.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onCrash(session: GeckoSession) = recover(ps, "crash")
@@ -144,7 +173,9 @@ object SessionRegistry {
     private var sweeping = false
 
     /** Abre una pestaña secundaria. Si ya hay `MAX_TABS`, cierra la menos reciente que no se esté mostrando. */
-    fun openTab(ps: ProfileSession, url: String, activate: Boolean): Tab? {
+    fun openTab(ps: ProfileSession, url: String, activate: Boolean, allowMini: Boolean = true): Tab? {
+        // YouTube va al reproductor pequeño del panel lateral, no a una pestaña (salvo que se saque de allí a propósito)
+        if (allowMini && XUrls.isYouTube(url) && BrowserHost.activity?.openMini(ps, url) == true) return null
         val runtime = BrowserEngine.currentRuntime() ?: return null
         if (ps.tabs.size >= MAX_TABS) {
             val oldest = ps.tabs.filter { it !== ps.activeTab }.minByOrNull { it.lastActive } ?: return null
@@ -200,7 +231,10 @@ object SessionRegistry {
                 perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
                 hasUserGesture: Boolean
             ) {
-                if (url != null) tab.url = url
+                if (url != null) {
+                    tab.url = url
+                    Favicons.request(url) { BrowserHost.activity?.tabsChanged() }
+                }
                 BrowserHost.activity?.navChanged()
             }
 
@@ -217,6 +251,11 @@ object SessionRegistry {
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
                 openTab(ps, uri, activate = true)
                 return GeckoResult.fromValue(null)
+            }
+
+            override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
+                val toYouTube = XUrls.isYouTube(request.uri) && !XUrls.isYouTube(tab.url)
+                return if (toYouTube && BrowserHost.activity?.openMini(ps, request.uri) == true) GeckoResult.fromValue(AllowOrDeny.DENY) else null
             }
         }
         gecko.contentDelegate = object : GeckoSession.ContentDelegate {

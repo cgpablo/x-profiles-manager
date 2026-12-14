@@ -1,8 +1,8 @@
 /**
- * Motor de sincronización con Supabase. "El último cambio gana", entidad a entidad.
+ * Motor de sincronización con Supabase, entidad a entidad.
  *
- * Cada ciclo: detecta lo que ha cambiado en local, descarga lo nuevo de la nube (la nube gana si su
- * cambio es más reciente), lo aplica en local y sube los cambios locales que ganan.
+ * Cada ciclo: detecta lo que ha cambiado en local, aplica lo nuevo de la nube y sube los cambios
+ * locales que no entran en conflicto con cambios de otros dispositivos.
  */
 
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
@@ -18,8 +18,8 @@ import { registerDevice } from '../device';
 import type { DevicePlatform } from '../device';
 import { buildKinds } from './kinds';
 import type { Item, Kind, KindContext, KindKey, Row } from './kinds';
-import { loadState, saveState } from './state';
-import type { PendingChange, SyncState } from './state';
+import { canPushOverRemote, loadState, saveState } from './state';
+import type { KindState, SyncState } from './state';
 
 export interface LocalApi {
   getSnapshot(options?: SyncSnapshotOptions): Promise<SyncSnapshot>;
@@ -147,6 +147,8 @@ export class SyncEngine {
   private lastSharedKey: string | null = null;
   private receivingShares = false;
   private sharedHashes = new Map<string, string>();
+  /** Carpeta/orden de cada compartido tal como se sabe que está en la nube (o se aplicó aquí), para detectar cambios locales */
+  private placementKnown = new Map<string, string>();
   private realtimeTimer: ReturnType<typeof setTimeout> | null = null;
   /** Lo que acabamos de subir: sus avisos en vivo son eco nuestro y no hace falta reaccionar */
   private pushed = new Map<string, { ts: number; at: number }>();
@@ -271,6 +273,7 @@ export class SyncEngine {
     this.kinds = buildKinds(dek);
     this.privateKey = null;
     this.lastSharedKey = null;
+    this.placementKnown.clear();
     if (!this.stopped) void this.syncNow();
   }
 
@@ -296,7 +299,8 @@ export class SyncEngine {
     try {
       const kinds = this.kinds;
       const snapshot = await this.options.local.getSnapshot({ includeSecrets: kinds.some((k) => k.key === 'passwords') });
-      const hasChanges = this.detect(snapshot, kinds) || this.images.hasUnprocessed(snapshot.profiles);
+      if (this.stopped || this.running || kinds !== this.kinds) return;
+      const hasChanges = this.detect(snapshot, kinds) || this.images.hasUnprocessed(snapshot.profiles) || this.placementChanged(snapshot);
       if (hasChanges) void this.syncNow();
     } catch {
       /* el siguiente ciclo lo reintenta */
@@ -347,8 +351,16 @@ export class SyncEngine {
 
       syncing('downloading');
       const applied = new Map<KindKey, Applied>();
-      for (const kind of kinds) applied.set(kind.key, await this.pull(kind));
+      const pulledState = new Map<KindKey, KindState>();
+      for (const kind of kinds) {
+        const { cursor, base, pending } = this.state[kind.key];
+        const st = { cursor, base: { ...base }, pending: { ...pending } };
+        applied.set(kind.key, await this.pull(kind, st));
+        pulledState.set(kind.key, st);
+      }
       await this.applyLocally(applied, kinds);
+      // Si falla la descarga o el guardado local, el próximo ciclo debe volver a leer esas filas.
+      for (const [key, st] of pulledState) this.state[key] = st;
 
       snapshot = await snap();
       // Lo que otras personas han compartido contigo (solo con la clave de cifrado de este dispositivo)
@@ -407,6 +419,57 @@ export class SyncEngine {
     return this.privateKey;
   }
 
+  private static placementKey(folderId: string | undefined, orderIndex: number | undefined, label: string | undefined): string {
+    return `${folderId ?? ''}|${orderIndex ?? ''}|${label ?? 'active'}`;
+  }
+
+  /** ¿Ha movido el usuario algún perfil compartido (de carpeta o de orden) desde la última vez que se sincronizó? */
+  private placementChanged(snapshot: SyncSnapshot): boolean {
+    const folderIds = new Set(snapshot.folders.map((f) => f.id));
+    return snapshot.sharedPlacements.some((l) => {
+      const known = this.placementKnown.get(l.id);
+      return known !== undefined && known !== SyncEngine.placementKey(l.folderId && folderIds.has(l.folderId) ? l.folderId : undefined, l.orderIndex, l.label);
+    });
+  }
+
+  /**
+   * Carpeta y orden de los perfiles compartidos: si el usuario los ha movido aquí, se suben; si no, manda lo que haya en la nube.
+   * Deja en `set` el valor que debe quedar en este dispositivo.
+   */
+  private async reconcilePlacements(set: SharedSet, snapshot: SyncSnapshot): Promise<void> {
+    const folderIds = new Set(snapshot.folders.map((f) => f.id));
+    const valid = (id: string | undefined) => (id && folderIds.has(id) ? id : undefined);
+    const present = new Set(set.profiles.map((p) => p.id));
+    for (const id of [...this.placementKnown.keys()]) if (!present.has(id)) this.placementKnown.delete(id);
+
+    for (const profile of set.profiles) {
+      const local = snapshot.sharedPlacements.find((l) => l.id === profile.id);
+      const known = this.placementKnown.get(profile.id);
+      const localKey = local ? SyncEngine.placementKey(valid(local.folderId), local.orderIndex, local.label) : undefined;
+      const remoteEmpty = profile.folderId === undefined && profile.orderIndex === undefined && (profile.label ?? 'active') === 'active';
+
+      if (local && localKey !== undefined && ((known !== undefined && localKey !== known) || (known === undefined && remoteEmpty))) {
+        const folderId = valid(local.folderId);
+        const { error } = await this.sb.rpc('set_share_placement', {
+          p_share_id: profile.sharedFrom.shareId,
+          p_folder_id: folderId ?? null,
+          p_sort_order: local.orderIndex ?? null,
+          p_label: local.label ?? 'active',
+        });
+        if (!error) {
+          profile.folderId = folderId;
+          profile.orderIndex = local.orderIndex;
+          profile.label = local.label ?? 'active';
+          this.placementKnown.set(profile.id, localKey);
+          this.count('pushed', 'shared', 1);
+          continue;
+        }
+      }
+      profile.folderId = valid(profile.folderId);
+      this.placementKnown.set(profile.id, SyncEngine.placementKey(profile.folderId, profile.orderIndex, profile.label));
+    }
+  }
+
   /** Pone al día en este dispositivo los perfiles que otras personas han compartido con este usuario. */
   private async refreshShared(snapshot: SyncSnapshot): Promise<void> {
     const dek = this.dek;
@@ -421,6 +484,7 @@ export class SyncEngine {
     this.undecryptable += result.undecryptable;
 
     const { set } = result;
+    await this.reconcilePlacements(set, snapshot);
     this.receivingShares = set.profiles.length > 0;
     const keyOf = (localIds: string[]) => keyedHash(dek, stableStringify({ set, local: [...localIds].sort() }));
     if (keyOf(snapshot.sharedProfileIds) === this.lastSharedKey) {
@@ -500,9 +564,9 @@ export class SyncEngine {
 
   // ───────────────────────── Descarga ─────────────────────────
 
-  private async pull(kind: Kind): Promise<Applied> {
+  private async pull(kind: Kind, st: KindState): Promise<Applied> {
     const applied: Applied = { upserts: [], removeIds: [] };
-    const st = this.state[kind.key];
+    const hadCursor = st.cursor !== null;
 
     for (;;) {
       let query = this.sb
@@ -519,16 +583,26 @@ export class SyncEngine {
       const rows = (data ?? []) as Row[];
       if (rows.length === 0) break;
 
-      await this.resolveRows(kind, rows, applied);
+      await this.resolveRows(kind, st, rows, applied);
       st.cursor = rows[rows.length - 1].updated_at;
       if (rows.length < PAGE_SIZE) break;
+    }
+
+    // Una copia antigua puede traer IDs que ya pasaron por el cursor (p. ej. borrados). Antes de
+    // subirlos como nuevos, comprueba si existen en la nube, incluidas las marcas de borrado.
+    if (hadCursor && !kind.singleton) {
+      const unknownIds = Object.keys(st.pending).filter((id) => !st.base[id]);
+      for (let i = 0; i < unknownIds.length; i += PUSH_CHUNK) {
+        const { data, error } = await this.sb.from(kind.table).select('*').eq('user_id', this.ctx.userId).in(kind.pk, unknownIds.slice(i, i + PUSH_CHUNK));
+        if (error) throw new Error(error.message);
+        await this.resolveRows(kind, st, (data ?? []) as Row[], applied);
+      }
     }
     return applied;
   }
 
   /** Decide, fila a fila, si gana lo de la nube (se aplica en local) o lo local (se queda pendiente de subir). */
-  private async resolveRows(kind: Kind, rows: Row[], applied: Applied): Promise<void> {
-    const st = this.state[kind.key];
+  private async resolveRows(kind: Kind, st: KindState, rows: Row[], applied: Applied): Promise<void> {
     const items = this.localItems.get(kind.key) ?? new Map<string, Item>();
 
     const live = rows.filter((r) => !(kind.softDelete && r.deleted_at));
@@ -544,18 +618,12 @@ export class SyncEngine {
       const id = row[kind.pk] as string;
       const remoteTs = parseMs(row.client_updated_at);
       const known = st.base[id];
-      let pending: PendingChange | undefined = st.pending[id];
 
-      // Un ajuste único que nunca se ha sincronizado desde aquí: si la nube ya tiene valores propios
-      // (la fila se ha modificado desde que se creó), esos mandan. Si es la fila por defecto, manda lo local.
-      if (kind.singleton && !known && pending && row.updated_at !== row.created_at) pending = undefined;
-
-      if (pending && pending.ts >= remoteTs) continue;
-      delete st.pending[id];
-
+      // Una copia local no debe resucitar un elemento borrado en otro dispositivo.
       if (kind.softDelete && row.deleted_at) {
         if (items.has(id)) applied.removeIds.push(id);
         delete st.base[id];
+        delete st.pending[id];
         continue;
       }
 
@@ -569,7 +637,11 @@ export class SyncEngine {
         }
         throw error;
       }
-      st.base[id] = { h: remote.h, c: remote.c, ts: remoteTs };
+      const remoteVersion = { h: remote.h, c: remote.c, ts: remoteTs };
+      const isNewDefault = kind.singleton && row.updated_at === row.created_at;
+      if (canPushOverRemote(known, st.pending[id], remoteVersion, isNewDefault)) continue;
+      delete st.pending[id];
+      st.base[id] = remoteVersion;
       if (kind.key === 'profiles') this.images.index.byProfile[id] = remote.row.image_path ?? null;
       const local = items.get(id);
       if (!local || local.h !== remote.h || local.c !== remote.c) applied.upserts.push(remote);
@@ -667,7 +739,7 @@ export class SyncEngine {
       if (error) throw new Error(error.message);
       // Lo rechazado es porque la nube tiene algo más reciente: se aplica esa versión
       for (const id of rejectedIds) delete st.pending[id];
-      await this.resolveRows(kind, (data ?? []) as Row[], applied);
+      await this.resolveRows(kind, st, (data ?? []) as Row[], applied);
     }
     return applied;
   }

@@ -14,6 +14,12 @@ object XUrls {
 
     fun isX(url: String) = url.contains("x.com") || url.contains("twitter.com")
 
+    /** Páginas de YouTube (también YouTube Music y la versión móvil): se abren en el reproductor pequeño del panel. */
+    fun isYouTube(url: String): Boolean {
+        val host = runCatching { android.net.Uri.parse(url).host }.getOrNull() ?: return false
+        return host == "youtube.com" || host.endsWith(".youtube.com")
+    }
+
     private val TITLE_BADGE = Regex("^\\s*\\((\\d{1,4})\\+?\\)")
 
     /** X pone las notificaciones pendientes al principio del título: `(3) Home / X`. */

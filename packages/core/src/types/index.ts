@@ -170,6 +170,7 @@ export interface AppSettings {
     labelFilters?: Record<string, ProfileLabel[]>; // Etiquetas visibles por carpeta/vista (sin entrada: solo activas)
     showDirectory?: boolean; // Show "open directory" button on profile cards (requires developerMode)
     controlPanelConfig?: ControlPanelConfig; // Configuración de Control Panel for Twitter (se sincroniza con la cuenta)
+    youtubeConfig?: ControlPanelConfig; // Configuración de la extensión de YouTube (se sincroniza con la cuenta)
   };
 }
 

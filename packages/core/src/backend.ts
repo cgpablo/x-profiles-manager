@@ -409,6 +409,9 @@ export function createBackend(data: DataServices, launcher: BrowserLauncher, dep
           // Lo compartido por otros no es del usuario: no entra en su sincronización
           profiles: all.filter((p) => !p.sharedFrom),
           sharedProfileIds: all.filter((p) => p.sharedFrom).map((p) => p.id),
+          sharedPlacements: all
+            .filter((p) => p.sharedFrom)
+            .map((p) => ({ id: p.id, shareId: p.sharedFrom!.shareId, folderId: p.folderId, orderIndex: p.orderIndex, label: p.label })),
           settings: data.settings.get(),
           drafts: data.drafts.getAll(),
           ...(options?.includeSecrets

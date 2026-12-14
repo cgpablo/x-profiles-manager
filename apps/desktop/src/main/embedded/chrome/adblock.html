@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" data-theme="dim">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'" />
+  <link rel="stylesheet" href="theme.css" />
+  <link rel="stylesheet" href="adblock.css" />
+</head>
+<body>
+  <section class="card">
+    <div class="row">
+      <div>
+        <div id="enabledTitle" class="strong"></div>
+        <div id="enabledHint" class="muted"></div>
+      </div>
+      <button id="toggle" class="switch" role="switch"></button>
+    </div>
+  </section>
+  <section class="card">
+    <div id="listsTitle" class="strong"></div>
+    <div id="updated" class="muted"></div>
+    <ul id="lists"></ul>
+  </section>
+  <script src="adblock.js"></script>
+</body>
+</html>

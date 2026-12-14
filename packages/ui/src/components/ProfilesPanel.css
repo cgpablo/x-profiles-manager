@@ -16,11 +16,12 @@
    display: flex;
    justify-content: space-between;
    align-items: center;
-   padding: 1rem;
+   padding: 0 1rem;
    border-bottom: 1px solid var(--border);
    flex-shrink: 0;
    background: var(--bg-secondary);
-   height: auto;
+   height: 49px;
+   overflow: hidden;
  }
 
 .panel-header-content {

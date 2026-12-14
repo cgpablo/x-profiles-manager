@@ -7,7 +7,7 @@
  * persistente (cookies y almacenamiento aislados), con Control Panel for Twitter cargado.
  */
 
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, nativeTheme, session, shell, WebContents, WebContentsView } from 'electron';
+import { app, BrowserWindow, screen, clipboard, ipcMain, Menu, nativeImage, nativeTheme, session, shell, WebContents, WebContentsView } from 'electron';
 import type { Session } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -15,8 +15,11 @@ import { NOTIFICATIONS_RENEW_MS } from '@xpm/core';
 import type { BrowserProfile } from '@xpm/core';
 import type { CdpTarget } from '../threadComposer';
 import { data } from '../storageServices';
-import { clearExtensionsCache, loadControlPanelExtension, LoadedExtension, updateControlPanelExtension } from './extensions';
+import { clearExtensionsCache, loadControlPanelExtension, loadControlPanelForYoutube, LoadedExtension, updateControlPanelExtension, updateControlPanelForYoutube } from './extensions';
 import { debuggerTarget } from './cdpFlows';
+import { addPreload } from './preloads';
+import { adblockStatus, enableAdblock, setAdblockEnabled, setYoutubeCollapsed, setYoutubeMode, youtubeMode, updateAdblockLists, youtubeStatus } from './adblock';
+import { isYouTubeUrl, YOUTUBE_BAR_CSS, YOUTUBE_COMPACT_CSS, YOUTUBE_COMPACT_WITH_BAR_CSS } from './youtubeAds';
 
 /** Alto de la barra superior, la de pestañas y la de navegación (deben coincidir con `chrome/chrome.css`). */
 const TOP_BAR_HEIGHT = 40;
@@ -27,7 +30,9 @@ const CHROME_HEIGHT = TOP_BAR_HEIGHT + TABS_BAR_HEIGHT + NAV_BAR_HEIGHT;
 const POPUP_WIDTH = 440;
 const POPUP_HEIGHT = 640;
 const POPUP_MARGIN = 12;
-const POPUP_HEADER = 48;
+const POPUP_HEADER = 88;
+/** Alto de los ajustes propios en la pestaña YouTube; el resto es para los de Control Panel for YouTube. */
+const YOUTUBE_APP_HEIGHT = 156;
 
 type Language = 'en' | 'es';
 type Theme = 'light' | 'dark' | 'dim';
@@ -37,8 +42,34 @@ const TEXT = {
   en: {
     autoLogin: 'Auto login',
     chatPin: 'Chat / PIN',
+    extensions: 'Extensions',
+    tabControlPanel: 'Twitter',
+    tabUblock: 'Ghostblock',
+    tabYoutube: 'YouTube',
+    youtubeTitle: 'YouTube',
+    youtubeMode: 'Where YouTube opens',
+    youtubeCollapse: 'Show or hide',
+    youtubeModeWindow: 'Window',
+    youtubeModePip: 'Floating',
+    youtubeModePanel: 'Side panel',
+    youtubeModeTab: 'Tab',
+    youtubeModeTabHint: 'A tab in the active profile',
+    youtubeModeWindowHint: 'A normal window',
+    youtubeModePipHint: 'A small window that stays on top, in the corner of the screen',
+    youtubeModePanelHint: 'A small player below the profile list in the side panel',
+    miniTitle: 'YouTube',
     extensionSettings: 'Extension settings',
     extensionSettingsVersion: (v: string) => `Extension settings · v${v}`,
+    adblockTitle: 'Ghostblock · Ad blocking',
+    adblockEnabled: 'Ad blocking',
+    adblockHint: 'Blocks ads and trackers on every page except X and YouTube',
+    adblockNotReady: 'Lists are not loaded yet (connection needed)',
+    adblockLists: 'Filter lists',
+    adblockUpdatedPrefix: 'Updated',
+    adblockNever: 'Not updated yet',
+    adblockUpdating: 'Updating…',
+    adblockUpdated: 'Filter lists updated',
+    adblockUpdateFailed: 'Could not update the filter lists',
     update: 'Update',
     searching: 'Searching…',
     close: 'Close',
@@ -46,8 +77,11 @@ const TEXT = {
     updated: (v: string) => `Extension updated to version ${v}`,
     upToDate: (v: string) => `You already have the latest version (${v})`,
     noCredentials: 'This profile has no linked username and password',
-    openLink: 'Open link in new tab',
-    copyLink: 'Copy link address',
+    openLink: 'New tab',
+    openHere: 'Open here',
+    copyLink: 'Copy',
+    openedInNewTab: 'Opened in a new tab',
+    linkCopied: 'Link copied',
     openImage: 'Open image in new tab',
     saveImage: 'Save image as…',
     back: 'Back',
@@ -58,8 +92,34 @@ const TEXT = {
   es: {
     autoLogin: 'Iniciar sesión automático',
     chatPin: 'Chat / PIN',
+    extensions: 'Extensiones',
+    tabControlPanel: 'Twitter',
+    tabUblock: 'Ghostblock',
+    tabYoutube: 'YouTube',
+    youtubeTitle: 'YouTube',
+    youtubeMode: 'Dónde se abre YouTube',
+    youtubeCollapse: 'Mostrar u ocultar',
+    youtubeModeWindow: 'Ventana',
+    youtubeModePip: 'Flotante',
+    youtubeModePanel: 'Panel lateral',
+    youtubeModeTab: 'Pestaña',
+    youtubeModeTabHint: 'Una pestaña en el perfil activo',
+    youtubeModeWindowHint: 'Una ventana normal',
+    youtubeModePipHint: 'Una ventana pequeña que se queda por encima, en la esquina de la pantalla',
+    youtubeModePanelHint: 'Un reproductor pequeño debajo de la lista de perfiles, en el panel lateral',
+    miniTitle: 'YouTube',
     extensionSettings: 'Ajustes de la extensión',
     extensionSettingsVersion: (v: string) => `Ajustes de la extensión · v${v}`,
+    adblockTitle: 'Ghostblock · Bloqueo de anuncios',
+    adblockEnabled: 'Bloqueo de anuncios',
+    adblockHint: 'Bloquea anuncios y rastreadores en todas las páginas salvo X y YouTube',
+    adblockNotReady: 'Las listas aún no están cargadas (hace falta conexión)',
+    adblockLists: 'Listas de filtros',
+    adblockUpdatedPrefix: 'Actualizadas',
+    adblockNever: 'Aún sin actualizar',
+    adblockUpdating: 'Actualizando…',
+    adblockUpdated: 'Listas de filtros actualizadas',
+    adblockUpdateFailed: 'No se pudieron actualizar las listas de filtros',
     update: 'Actualizar',
     searching: 'Buscando…',
     close: 'Cerrar',
@@ -67,8 +127,11 @@ const TEXT = {
     updated: (v: string) => `Extensión actualizada a la versión ${v}`,
     upToDate: (v: string) => `Ya tienes la última versión (${v})`,
     noCredentials: 'Este perfil no tiene usuario y contraseña vinculados',
-    openLink: 'Abrir enlace en una pestaña nueva',
-    copyLink: 'Copiar dirección del enlace',
+    openLink: 'Pestaña nueva',
+    openHere: 'Abrir aquí',
+    copyLink: 'Copiar',
+    openedInNewTab: 'Abierto en una pestaña nueva',
+    linkCopied: 'Enlace copiado',
     openImage: 'Abrir imagen en una pestaña nueva',
     saveImage: 'Guardar imagen como…',
     back: 'Atrás',
@@ -119,6 +182,8 @@ interface Tab {
   view: WebContentsView;
   title: string;
   favicon?: string;
+  /** La pestaña principal del perfil: la primera, no se puede cerrar y es donde van los flujos automáticos. */
+  main?: boolean;
 }
 
 /** Panel flotante con la página de ajustes de la extensión: una cabecera (título, Actualizar, Cerrar) y, debajo, la página. */
@@ -126,6 +191,15 @@ interface Popup {
   ps: ProfileSession;
   overlay: WebContentsView;
   content: WebContentsView;
+  /** Página de ajustes del bloqueo de anuncios (pestaña uBlock). */
+  adblock: WebContentsView;
+  /** Página de ajustes del salta-anuncios de YouTube (pestaña YouTube). */
+  youtube: WebContentsView;
+  /** Página de ajustes de Control Panel for YouTube, bajo los ajustes propios en la pestaña YouTube. */
+  cpfy: WebContentsView;
+  /** Alto de los ajustes propios: lo comunica la propia página según esté plegada o no. */
+  youtubeHeight: number;
+  tab: 'cpt' | 'ublock' | 'youtube';
   title: string;
   updating: boolean;
 }
@@ -135,17 +209,21 @@ interface ProfileSession {
   ses: Session;
   tabs: Tab[];
   activeTabId: number;
+  /** URLs de las últimas pestañas cerradas, para reabrirlas con Ctrl/Cmd+Shift+T. */
+  closedUrls: string[];
   extension: LoadedExtension | null;
+  /** Control Panel for YouTube (pestaña YouTube del panel de extensiones). */
+  youtubeExtension: LoadedExtension | null;
   startTime: number;
 }
 
-/** Dirección que escribe el usuario -> URL: con esquema tal cual, con pinta de dominio se completa y si no se busca en X. */
+/** Dirección que escribe el usuario -> URL: con esquema tal cual, con pinta de dominio se completa y si no se busca en Google. */
 export function urlFromInput(input: string): string | null {
   const text = input.trim();
   if (!text) return null;
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(text) || text.startsWith('about:')) return text;
   if (!/\s/.test(text) && text.includes('.')) return `https://${text}`;
-  return `https://x.com/search?q=${encodeURIComponent(text)}`;
+  return `https://www.google.com/search?q=${encodeURIComponent(text)}`;
 }
 
 /** El user agent por defecto de Electron delata a la app (`Electron/x`, nombre de la app): se deja el de Chrome. */
@@ -168,6 +246,14 @@ export class EmbeddedBrowser {
   private ipcReady = false;
   private actions: BrowserActions | null = null;
   private popup: Popup | null = null;
+  private youtubeWindow: BrowserWindow | null = null;
+  /** Ventanas de YouTube abiertas y el perfil de cada una (para devolverlas al panel lateral). */
+  private youtubeWindows = new Map<number, ProfileSession>();
+  /** Reproductor pequeño de YouTube, debajo de la lista del panel lateral. */
+  private mini: { view: WebContentsView; ps: ProfileSession } | null = null;
+  /** El reproductor del panel ocupa toda la ventana (pantalla completa) y si la ventana estaba a pantalla completa antes. */
+  private miniFull = false;
+  private miniFullWasFullScreen = false;
   private menu: { view: WebContentsView; entries: MenuEntry[] } | null = null;
   private menuClosedAt = 0;
   private appBadge = -1;
@@ -230,6 +316,7 @@ export class EmbeddedBrowser {
     const ps = this.sessions.get(profileId);
     if (!ps) return false;
     if (this.popup?.ps === ps) this.closePopup();
+    if (this.mini?.ps === ps) this.closeMini();
     for (const tab of [...ps.tabs]) this.destroyTab(ps, tab);
     this.sessions.delete(profileId);
     this.reported.delete(profileId);
@@ -254,6 +341,7 @@ export class EmbeddedBrowser {
     const ps = this.sessions.get(profileId);
     if (!ps) return !!(await this.launch(profileId, url));
     this.show(profileId);
+    this.focusMain(ps);
     const tab = this.activeTab(ps);
     if (tab) void tab.view.webContents.loadURL(url).catch(() => {});
     else this.openTab(ps, url);
@@ -282,6 +370,7 @@ export class EmbeddedBrowser {
   /** Destino CDP de la pestaña activa del perfil. */
   activeTarget(profileId: string): CdpTarget | null {
     const ps = this.sessions.get(profileId);
+    if (ps) this.focusMain(ps);
     const tab = ps && this.activeTab(ps);
     return tab ? debuggerTarget(tab.view.webContents) : null;
   }
@@ -335,6 +424,7 @@ export class EmbeddedBrowser {
   }
 
   destroy(): void {
+    this.closeMini();
     this.closeMenu();
     this.closePopup();
     for (const id of [...this.sessions.keys()]) this.close(id);
@@ -351,13 +441,17 @@ export class EmbeddedBrowser {
   private async createSession(profileId: string): Promise<ProfileSession> {
     const ses = session.fromPartition(this.partition(profileId));
     ses.setUserAgent(cleanUserAgent(ses));
-    ses.setPreloads([path.join(__dirname, 'chrome', 'pagePreload.js')]);
+    addPreload(ses, path.join(__dirname, 'chrome', 'pagePreload.js'));
+    await enableAdblock(ses);
+    const [extension, youtubeExtension] = await Promise.all([loadControlPanelExtension(ses), loadControlPanelForYoutube(ses)]);
     const ps: ProfileSession = {
       id: profileId,
       ses,
       tabs: [],
       activeTabId: 0,
-      extension: await loadControlPanelExtension(ses),
+      closedUrls: [],
+      extension,
+      youtubeExtension,
       startTime: Date.now(),
     };
     this.sessions.set(profileId, ps);
@@ -368,16 +462,168 @@ export class EmbeddedBrowser {
     return ps.tabs.find((t) => t.id === ps.activeTabId) ?? ps.tabs[0];
   }
 
-  private openTab(ps: ProfileSession, url: string): Tab {
+  /** Los flujos automáticos (login, PIN, chat) van siempre en la pestaña principal. */
+  private focusMain(ps: ProfileSession): void {
+    const main = ps.tabs[0];
+    if (!main || ps.activeTabId === main.id) return;
+    this.closePopup();
+    ps.activeTabId = main.id;
+    this.applyVisibility();
+    this.pushState();
+  }
+
+  /**
+   * YouTube se abre en una ventana propia, no en una pestaña: dentro de una pestaña de la app el reproductor se queda
+   * parado o da "Se ha producido un error" a los pocos segundos. La ventana comparte la sesión del perfil.
+   * Devuelve true si la dirección era de YouTube y se ha abierto así.
+   */
+  private openYouTubeWindow(ps: ProfileSession, url: string, forceMode?: 'window' | 'pip' | 'panel' | 'tab'): boolean {
+    if (!isYouTubeUrl(url)) return false;
+    const mode = forceMode ?? youtubeMode();
+    // Modo pestaña: no se desvía nada, YouTube se abre como una pestaña más del perfil
+    if (mode === 'tab') return false;
+    if (mode === 'panel' && this.openYouTubeMini(ps, url)) return true;
+    const pip = mode === 'pip';
+
+    // Ventana flotante: en modo pequeña se reutiliza una sola y se deja arriba, en la esquina de la pantalla
+    if (pip && this.youtubeWindow && !this.youtubeWindow.isDestroyed()) {
+      void this.youtubeWindow.webContents.loadURL(url).catch(() => {});
+      this.youtubeWindow.show();
+      return true;
+    }
+    const bounds: Electron.Rectangle = { x: 0, y: 0, width: 1100, height: 760 };
+    if (pip) {
+      const area = screen.getDisplayMatching(this.host?.getBounds() ?? screen.getPrimaryDisplay().bounds).workArea;
+      bounds.width = 480;
+      bounds.height = 300;
+      bounds.x = area.x + area.width - bounds.width - 16;
+      bounds.y = area.y + area.height - bounds.height - 16;
+    }
+    const window = new BrowserWindow({
+      ...(pip ? bounds : { width: bounds.width, height: bounds.height }),
+      autoHideMenuBar: true,
+      alwaysOnTop: pip,
+      webPreferences: {
+        session: ps.ses,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        preload: path.join(__dirname, 'chrome', 'youtubeWindowPreload.js'),
+      },
+    });
+    const contentsId = window.webContents.id;
+    this.youtubeWindows.set(contentsId, ps);
+    window.on('closed', () => this.youtubeWindows.delete(contentsId));
+    if (pip) {
+      window.setAlwaysOnTop(true, 'floating');
+      this.youtubeWindow = window;
+      window.on('closed', () => { if (this.youtubeWindow === window) this.youtubeWindow = null; });
+    }
+    // La barra de arriba (botón de enviar al panel) ocupa sitio; en la ventana pequeña solo interesa el reproductor
+    window.webContents.on('did-finish-load', () => {
+      if (!isYouTubeUrl(window.webContents.getURL())) return;
+      void window.webContents.insertCSS(pip ? YOUTUBE_COMPACT_WITH_BAR_CSS : YOUTUBE_BAR_CSS).catch(() => {});
+    });
+    window.webContents.setWindowOpenHandler(({ url: target }) => {
+      if (/^https?:/.test(target)) void window.webContents.loadURL(target).catch(() => {});
+      return { action: 'deny' };
+    });
+    void window.loadURL(url).catch(() => {});
+    return true;
+  }
+
+  /** Alto del vídeo del reproductor del panel: 16:9 según el ancho del panel (el borde izquierdo ocupa 1 px). */
+  private miniVideoHeight(): number {
+    return Math.round(Math.max(0, this.panelWidth - 1) * 9 / 16);
+  }
+
+  /** Abre YouTube en el reproductor pequeño del panel lateral. Devuelve false si no se puede (sin ventana del gestor). */
+  private openYouTubeMini(ps: ProfileSession, url: string): boolean {
+    const host = this.host;
+    if (!host || host.isDestroyed()) return false;
+    if (this.mini && !this.mini.view.webContents.isDestroyed()) {
+      void this.mini.view.webContents.loadURL(url).catch(() => {});
+    } else {
+      const view = new WebContentsView({
+        webPreferences: { session: ps.ses, contextIsolation: true, nodeIntegration: false, sandbox: true },
+      });
+      host.contentView.addChildView(view);
+      this.mini = { view, ps };
+      // Un enlace de la propia página de YouTube se abre en el mismo reproductor
+      view.webContents.setWindowOpenHandler(({ url: target }) => {
+        if (/^https?:/.test(target)) void view.webContents.loadURL(target).catch(() => {});
+        return { action: 'deny' };
+      });
+      view.webContents.on('did-finish-load', () => {
+        if (isYouTubeUrl(view.webContents.getURL())) void view.webContents.insertCSS(YOUTUBE_COMPACT_CSS).catch(() => {});
+      });
+      view.webContents.on('before-input-event', (event, input) => {
+        if (this.miniFull && input.type === 'keyDown' && input.key === 'Escape') {
+          event.preventDefault();
+          this.setMiniFull(false);
+        }
+      });
+      void view.webContents.loadURL(url).catch(() => {});
+    }
+    // El reproductor solo se ve con el panel abierto: si está cerrado, la interfaz lo abre
+    this.chrome?.webContents.send('xpm-browser:showPanel');
+    this.layout();
+    this.applyVisibility();
+    this.pushState();
+    return true;
+  }
+
+  /** Pantalla completa del reproductor del panel: ocupa toda la ventana de la app, que pasa a pantalla completa. */
+  private setMiniFull(on: boolean): void {
+    const mini = this.mini;
+    const host = this.host;
+    if (!host || host.isDestroyed() || (on && !mini) || this.miniFull === on) return;
+    this.miniFull = on;
+    if (on) {
+      this.miniFullWasFullScreen = host.isFullScreen();
+      // Volver a añadirla la deja por encima de todo lo demás
+      host.contentView.addChildView(mini!.view);
+      if (!this.miniFullWasFullScreen) host.setFullScreen(true);
+    } else if (!this.miniFullWasFullScreen) {
+      host.setFullScreen(false);
+    }
+    this.layout();
+    this.applyVisibility();
+    if (on) mini!.view.webContents.focus();
+  }
+
+  /** Saca el vídeo del panel y lo abre en una ventana normal, por donde iba. */
+  private miniToWindow(): void {
+    const mini = this.mini;
+    if (!mini) return;
+    const url = mini.view.webContents.getURL();
+    const ps = mini.ps;
+    this.closeMini();
+    if (url) this.openYouTubeWindow(ps, url, 'window');
+  }
+
+  private closeMini(): void {
+    const mini = this.mini;
+    if (!mini) return;
+    this.setMiniFull(false);
+    this.mini = null;
+    try { this.host?.contentView.removeChildView(mini.view); } catch {}
+    try { mini.view.webContents.close(); } catch {}
+    this.layout();
+    this.pushState();
+  }
+
+  private openTab(ps: ProfileSession, url: string, activate = true): Tab | undefined {
+    if (ps.tabs.length > 0 && this.openYouTubeWindow(ps, url)) return undefined;
     this.closePopup();
     const view = new WebContentsView({
       webPreferences: { session: ps.ses, contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
-    const tab: Tab = { id: this.nextTabId++, view, title: '' };
+    const tab: Tab = { id: this.nextTabId++, view, title: '', main: ps.tabs.length === 0 };
     ps.tabs.push(tab);
     this.host!.contentView.addChildView(view);
     this.wireTab(ps, tab);
-    ps.activeTabId = tab.id;
+    if (activate || tab.main) ps.activeTabId = tab.id;
     this.layout();
     this.applyVisibility();
     void view.webContents.loadURL(url).catch(() => {});
@@ -391,16 +637,22 @@ export class EmbeddedBrowser {
     try { tab.view.webContents.close(); } catch {}
   }
 
+  private selectTab(ps: ProfileSession, tabId: number): void {
+    if (!ps.tabs.some((t) => t.id === tabId)) return;
+    this.closePopup();
+    ps.activeTabId = tabId;
+    this.applyVisibility();
+    this.pushState();
+    this.activeTab(ps)?.view.webContents.focus();
+  }
+
   private closeTab(ps: ProfileSession, tabId: number): void {
     const tab = ps.tabs.find((t) => t.id === tabId);
-    if (!tab) return;
-    if (ps.tabs.length === 1) {
-      void tab.view.webContents.loadURL(HOME_URL).catch(() => {});
-      return;
-    }
-    const index = ps.tabs.indexOf(tab);
+    if (!tab || tab.main) return;
+    const closedUrl = tab.view.webContents.getURL();
+    if (/^https?:/.test(closedUrl)) ps.closedUrls.push(closedUrl);
     this.destroyTab(ps, tab);
-    if (ps.activeTabId === tabId) ps.activeTabId = ps.tabs[Math.min(index, ps.tabs.length - 1)].id;
+    if (ps.activeTabId === tabId) ps.activeTabId = ps.tabs[0].id;
     this.applyVisibility();
     this.pushState();
   }
@@ -410,8 +662,16 @@ export class EmbeddedBrowser {
     const changed = () => this.scheduleState();
 
     contents.setWindowOpenHandler(({ url, features }) => {
-      // Las ventanas emergentes con tamaño (inicio de sesión con Google/Apple) se quedan como ventanas: necesitan `opener`
-      if (features) {
+      // YouTube va a donde diga el modo elegido (ventana, flotante o panel), lleve tamaño o no; en modo pestaña, a una pestaña
+      if (this.openYouTubeWindow(ps, url)) return { action: 'deny' };
+      if (isYouTubeUrl(url) && youtubeMode() === 'tab') {
+        this.openTab(ps, url);
+        return { action: 'deny' };
+      }
+      // Las ventanas emergentes de verdad (con tamaño: inicio de sesión con Google/Apple) se quedan como ventanas: necesitan
+      // `opener`. Un enlace con solo `noopener,noreferrer` (los de X) no es una emergente: va directo a una pestaña, sin
+      // crear una ventana que luego haya que cerrar
+      if (features && /(^|[,\s])(width|height|popup)\b/i.test(features)) {
         return {
           action: 'allow',
           overrideBrowserWindowOptions: { parent: this.host ?? undefined, autoHideMenuBar: true },
@@ -422,6 +682,29 @@ export class EmbeddedBrowser {
       return { action: 'deny' };
     });
 
+    // Una ventana emergente que acaba en YouTube (p. ej. un enlace t.co de X) se cambia por la ventana de YouTube de la app
+    contents.on('did-create-window', (popup) => {
+      const reroute = (event: Electron.Event, target: string) => {
+        if (!isYouTubeUrl(target)) return;
+        // En modo pestaña, la emergente (p. ej. un enlace t.co de X) se cambia por una pestaña del perfil
+        const handled = youtubeMode() === 'tab' ? !!this.openTab(ps, target) : this.openYouTubeWindow(ps, target);
+        if (handled) {
+          event.preventDefault();
+          if (!popup.isDestroyed()) popup.close();
+        }
+      };
+      popup.webContents.on('will-navigate', (event, target) => reroute(event, target));
+      popup.webContents.on('will-redirect', (event, target) => reroute(event, target));
+    });
+    // Un enlace a YouTube (también a través de t.co) desde otra web se abre en su ventana, no en esta pestaña
+    const toYouTube = (event: Electron.Event, target: string) => {
+      if (!isYouTubeUrl(target) || isYouTubeUrl(contents.getURL()) || !this.openYouTubeWindow(ps, target)) return;
+      event.preventDefault();
+      // Si era una pestaña recién abierta solo para ese enlace (p. ej. un t.co), no se deja vacía
+      if (!tab.main && contents.navigationHistory.length() <= 1) setImmediate(() => this.closeTab(ps, tab.id));
+    };
+    contents.on('will-navigate', (event, target) => toYouTube(event, target));
+    contents.on('will-redirect', (event, target) => toYouTube(event, target));
     contents.on('page-title-updated', (_event, title) => {
       tab.title = title;
       changed();
@@ -446,21 +729,45 @@ export class EmbeddedBrowser {
   /** Atajos del navegador (Ctrl en Windows, Cmd en macOS). Devuelve true si se ha consumido la tecla. */
   private shortcut(ps: ProfileSession, input: Electron.Input): boolean {
     if (input.type !== 'keyDown') return false;
+    const tab = this.activeTab(ps);
+    const key = input.key.toLowerCase();
+    const reload = () => {
+      if (input.shift) tab?.view.webContents.reloadIgnoringCache();
+      else tab?.view.webContents.reload();
+    };
+    if (key === 'f5' && !input.alt) {
+      reload();
+      return true;
+    }
+    if (key === 'tab' && input.control && !input.alt && !input.meta) {
+      const index = ps.tabs.findIndex((t) => t.id === tab?.id);
+      const next = (index + (input.shift ? -1 : 1) + ps.tabs.length) % ps.tabs.length;
+      this.selectTab(ps, ps.tabs[next].id);
+      return true;
+    }
     const mod = process.platform === 'darwin' ? input.meta : input.control;
     if (!mod || input.alt) return false;
-    const tab = this.activeTab(ps);
-    switch (input.key.toLowerCase()) {
+    if (/^[1-9]$/.test(key)) {
+      // Ctrl/Cmd + 1…9: cambia al perfil abierto que ocupa ese puesto en la barra de perfiles
+      const id = [...this.sessions.keys()][Number(key) - 1];
+      if (id) this.show(id);
+      return true;
+    }
+    switch (key) {
       case 't':
-        this.openTab(ps, 'about:blank');
+        if (input.shift) {
+          const url = ps.closedUrls.pop();
+          if (url) this.openTab(ps, url);
+          return true;
+        }
         this.chrome?.webContents.focus();
-        this.chrome?.webContents.send('xpm-browser:focusUrl');
+        this.chrome?.webContents.send('xpm-browser:newTabDialog');
         return true;
       case 'w':
         if (tab) this.closeTab(ps, tab.id);
         return true;
       case 'r':
-        if (input.shift) tab?.view.webContents.reloadIgnoringCache();
-        else tab?.view.webContents.reload();
+        reload();
         return true;
       case 'l':
         this.chrome?.webContents.focus();
@@ -483,8 +790,21 @@ export class EmbeddedBrowser {
     const items: Electron.MenuItemConstructorOptions[] = [];
     if (params.linkURL) {
       items.push(
-        { label: t.openLink, click: () => this.openTab(ps, params.linkURL) },
-        { label: t.copyLink, click: () => clipboard.writeText(params.linkURL) },
+        {
+          label: t.openLink,
+          click: () => {
+            this.openTab(ps, params.linkURL, false);
+            this.toast(t.openedInNewTab);
+          },
+        },
+        { label: t.openHere, click: () => void contents.loadURL(params.linkURL).catch(() => {}) },
+        {
+          label: t.copyLink,
+          click: () => {
+            clipboard.writeText(params.linkURL);
+            this.toast(t.linkCopied);
+          },
+        },
         { type: 'separator' }
       );
     }
@@ -532,6 +852,7 @@ export class EmbeddedBrowser {
 
   /** Devuelve la interfaz del gestor al primer plano (el navegador y sus perfiles siguen abiertos). */
   private hide(): void {
+    this.setMiniFull(false);
     this.closeMenu();
     this.closePopup();
     this.shown = false;
@@ -593,6 +914,12 @@ export class EmbeddedBrowser {
       height: Math.max(0, height - CHROME_HEIGHT),
     };
     for (const ps of this.sessions.values()) for (const tab of ps.tabs) tab.view.setBounds(bounds);
+    if (this.mini && this.miniFull) {
+      this.mini.view.setBounds({ x: 0, y: 0, width, height });
+    } else if (this.mini) {
+      const h = this.miniVideoHeight();
+      this.mini.view.setBounds({ x: width - this.panelWidth + 1, y: Math.max(CHROME_HEIGHT, height - h), width: Math.max(0, this.panelWidth - 1), height: h });
+    }
     this.layoutPopup();
   }
 
@@ -601,6 +928,7 @@ export class EmbeddedBrowser {
       const active = this.activeTab(ps);
       for (const tab of ps.tabs) tab.view.setVisible(this.shown && ps.id === this.currentId && tab === active);
     }
+    this.mini?.view.setVisible(this.shown && (this.panelWidth > 0 || this.miniFull));
   }
 
   // ====== Estado hacia la interfaz de la ventana ======
@@ -716,6 +1044,7 @@ export class EmbeddedBrowser {
       links,
       language: this.language(),
       currentProfileId: this.currentId,
+      mini: !!this.mini,
       open: [...this.sessions.keys()].map((id) => ({
         id,
         name: byId.get(id)?.name ?? id,
@@ -727,15 +1056,17 @@ export class EmbeddedBrowser {
         title: tab.title || tab.view.webContents.getTitle() || tab.view.webContents.getURL() || 'New tab',
         favicon: tab.favicon,
         active: tab === active,
+        main: !!tab.main,
       })),
       url: url === 'about:blank' ? '' : url,
       loading: contents?.isLoading() ?? false,
       canGoBack: contents?.navigationHistory.canGoBack() ?? false,
       canGoForward: contents?.navigationHistory.canGoForward() ?? false,
       directory: {
-        folders: data.folders.getAll().map((f) => ({ id: f.id, name: f.name, color: f.color })),
+        folders: data.folders.getAll().map((f) => ({ id: f.id, name: f.name, color: f.color, label: f.label ?? 'active' })),
         profiles: profiles.map((p) => ({
           id: p.id,
+          label: p.label ?? 'active',
           name: p.name,
           color: p.color,
           account: p.xAccount,
@@ -762,11 +1093,51 @@ export class EmbeddedBrowser {
       entry?.run();
     });
 
-    ipcMain.on('xpm-popup', (event, action: string) => {
+    ipcMain.on('xpm-popup', (event, action: string, payload?: unknown) => {
       const popup = this.popup;
       if (!popup || event.sender !== popup.overlay.webContents) return;
       if (action === 'close') this.closePopup();
       else if (action === 'update') void this.updateExtension();
+      else if (action === 'tab' && (payload === 'cpt' || payload === 'ublock' || payload === 'youtube')) this.setPopupTab(payload);
+    });
+
+    ipcMain.on('xpm-youtube-window', (event, action: string) => {
+      const ps = this.youtubeWindows.get(event.sender.id);
+      if (!ps || action !== 'toPanel') return;
+      const url = event.sender.getURL();
+      // Si no se puede abrir en el panel (sin ventana del gestor), la ventana se queda como está
+      if (!this.openYouTubeMini(ps, url)) return;
+      BrowserWindow.fromWebContents(event.sender)?.close();
+    });
+
+    ipcMain.handle('xpm-youtube', (event, action: string, payload?: unknown) => {
+      const popup = this.popup;
+      if (!popup || event.sender !== popup.youtube.webContents) return null;
+      if (action === 'height') {
+        popup.youtubeHeight = Math.max(48, Math.min(320, Math.round(Number(payload)) || YOUTUBE_APP_HEIGHT));
+        this.layoutPopup();
+      } else if (action === 'setCollapsed') setYoutubeCollapsed(!!payload);
+      else if (action === 'setMode' && (payload === 'window' || payload === 'pip' || payload === 'panel' || payload === 'tab')) setYoutubeMode(payload);
+      return this.youtubePanelState();
+    });
+
+    ipcMain.handle('xpm-adblock', async (event, action: string, payload?: unknown) => {
+      const popup = this.popup;
+      if (!popup || event.sender !== popup.adblock.webContents) return null;
+      const t = this.text();
+      if (action === 'set') setAdblockEnabled(!!payload);
+      return {
+        ...adblockStatus(),
+        theme: this.theme(),
+        labels: {
+          enabled: t.adblockEnabled,
+          hint: t.adblockHint,
+          notReady: t.adblockNotReady,
+          lists: t.adblockLists,
+          updatedPrefix: t.adblockUpdatedPrefix,
+          neverUpdated: t.adblockNever,
+        },
+      };
     });
 
     ipcMain.on('xpm-browser', (event, action: string, payload?: any) => {
@@ -791,13 +1162,7 @@ export class EmbeddedBrowser {
             .catch((error) => console.error('[Embedded] launch failed:', error));
           break;
         case 'selectTab':
-          if (ps && ps.tabs.some((t) => t.id === payload)) {
-            this.closePopup();
-            ps.activeTabId = payload;
-            this.applyVisibility();
-            this.pushState();
-            this.activeTab(ps)?.view.webContents.focus();
-          }
+          if (ps) this.selectTab(ps, payload);
           break;
         case 'closeTab':
           if (ps) this.closeTab(ps, payload);
@@ -807,10 +1172,50 @@ export class EmbeddedBrowser {
           if (ps && typeof payload === 'string' && /^https?:\/\//i.test(payload)) this.openTab(ps, payload);
           break;
         case 'newTab':
-          if (ps) this.openTab(ps, 'about:blank');
+          if (ps) this.openTab(ps, HOME_URL);
+          break;
+        case 'moveTab': {
+          const from = ps ? ps.tabs.findIndex((t) => t.id === payload?.id) : -1;
+          if (ps && from > 0) {
+            // La principal es siempre la primera: las demás se colocan a partir de la posición 1
+            const to = Math.max(1, Math.min(ps.tabs.length - 1, Number(payload.index) || 0));
+            const [moved] = ps.tabs.splice(from, 1);
+            ps.tabs.splice(to, 0, moved);
+            this.pushState();
+          }
+          break;
+        }
+        case 'moveProfile': {
+          const entries = [...this.sessions.entries()];
+          const from = entries.findIndex(([id]) => id === payload?.id);
+          if (from >= 0) {
+            const [moved] = entries.splice(from, 1);
+            entries.splice(Math.max(0, Math.min(entries.length, Number(payload.index) || 0)), 0, moved);
+            this.sessions = new Map(entries);
+            this.pushState();
+          }
+          break;
+        }
+        case 'newTabUrl': {
+          const url = urlFromInput(String(payload ?? ''));
+          if (ps && url) this.openTab(ps, url);
+          break;
+        }
+        case 'miniClose':
+          this.closeMini();
+          break;
+        case 'miniWindow':
+          this.miniToWindow();
+          break;
+        case 'miniFull':
+          this.setMiniFull(!this.miniFull);
+          break;
+        case 'closeAll':
+          for (const id of [...this.sessions.keys()]) this.close(id);
           break;
         case 'navigate': {
           const url = urlFromInput(String(payload ?? ''));
+          if (url && ps && this.openYouTubeWindow(ps, url)) break;
           if (url && contents) {
             void contents.loadURL(url).catch(() => {});
             contents.focus();
@@ -828,8 +1233,9 @@ export class EmbeddedBrowser {
           else contents?.reload();
           break;
         case 'panelWidth':
-          this.panelWidth = Math.max(0, Math.min(600, Number(payload) || 0));
+          this.panelWidth = Math.max(0, Math.min(Math.round((this.host?.getContentSize()[0] ?? 0) * 0.7), Number(payload) || 0));
           this.layout();
+          this.applyVisibility();
           break;
         case 'menu':
           // Pulsar el botón con el menú abierto lo cierra (el menú ya se cerró solo al perder el foco)
@@ -849,9 +1255,7 @@ export class EmbeddedBrowser {
     if (profile?.pinPasswordId) {
       entries.push({ id: 'chat', label: t.chatPin, icon: 'chat', run: () => void this.runAction(() => this.actions?.chatPin(ps.id)) });
     }
-    if (ps.extension?.optionsUrl) {
-      entries.push({ id: 'extension', label: t.extensionSettings, icon: 'tune', run: () => this.openOptionsPanel(ps) });
-    }
+    entries.push({ id: 'extension', label: t.extensions, icon: 'tune', run: () => this.openOptionsPanel(ps) });
     this.openMenu(entries);
   }
 
@@ -913,14 +1317,13 @@ export class EmbeddedBrowser {
   // ====== Panel flotante de los ajustes de la extensión ======
 
   private popupTitle(ps: ProfileSession): string {
-    const t = this.text();
-    return ps.extension?.version ? t.extensionSettingsVersion(ps.extension.version) : t.extensionSettings;
+    return ps.extension?.version ? `v${ps.extension.version}` : '';
   }
 
   private openOptionsPanel(ps: ProfileSession): void {
     const url = ps.extension?.optionsUrl;
     const host = this.host;
-    if (!url || !host) return;
+    if (!host) return;
     this.closePopup();
 
     const overlay = new WebContentsView({
@@ -934,13 +1337,37 @@ export class EmbeddedBrowser {
     const content = new WebContentsView({
       webPreferences: { session: ps.ses, contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
+    const adblock = new WebContentsView({
+      webPreferences: {
+        preload: path.join(__dirname, 'chrome', 'adblockPreload.js'),
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+      },
+    });
+    adblock.setBackgroundColor(THEME_BACKGROUND[this.theme()]);
+    const youtube = new WebContentsView({
+      webPreferences: {
+        preload: path.join(__dirname, 'chrome', 'youtubePreload.js'),
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+      },
+    });
+    youtube.setBackgroundColor(THEME_BACKGROUND[this.theme()]);
+    const cpfy = new WebContentsView({
+      webPreferences: { session: ps.ses, contextIsolation: true, nodeIntegration: false, sandbox: true },
+    });
     host.contentView.addChildView(overlay);
     host.contentView.addChildView(content);
+    host.contentView.addChildView(adblock);
+    host.contentView.addChildView(youtube);
+    host.contentView.addChildView(cpfy);
 
-    const popup: Popup = { ps, overlay, content, title: this.popupTitle(ps), updating: false };
+    const popup: Popup = { ps, overlay, content, adblock, youtube, cpfy, youtubeHeight: YOUTUBE_APP_HEIGHT, tab: url ? 'cpt' : 'ublock', title: this.popupTitle(ps), updating: false };
     this.popup = popup;
 
-    for (const view of [overlay, content]) {
+    for (const view of [overlay, content, adblock, youtube, cpfy]) {
       view.webContents.on('before-input-event', (event, input) => {
         if (input.type === 'keyDown' && input.key === 'Escape') {
           event.preventDefault();
@@ -949,22 +1376,57 @@ export class EmbeddedBrowser {
       });
     }
     // Un enlace de la página de ajustes se abre como pestaña, no dentro del panel
-    content.webContents.setWindowOpenHandler(({ url: target }) => {
-      if (/^https?:/.test(target)) this.openTab(ps, target);
-      return { action: 'deny' };
-    });
+    for (const page of [content, cpfy]) {
+      page.webContents.setWindowOpenHandler(({ url: target }) => {
+        if (/^https?:/.test(target)) this.openTab(ps, target);
+        return { action: 'deny' };
+      });
+    }
     overlay.webContents.on('did-finish-load', () => this.pushPopupState());
     void overlay.webContents.loadFile(path.join(__dirname, 'chrome', 'popup.html'));
-    void content.webContents.loadURL(url).catch(() => {});
+    if (url) void content.webContents.loadURL(url).catch(() => {});
+    void adblock.webContents.loadFile(path.join(__dirname, 'chrome', 'adblock.html'));
+    void youtube.webContents.loadFile(path.join(__dirname, 'chrome', 'youtube.html'));
+    if (ps.youtubeExtension?.optionsUrl) void cpfy.webContents.loadURL(ps.youtubeExtension.optionsUrl).catch(() => {});
     this.layoutPopup();
-    content.webContents.focus();
+    this.popupView(popup).webContents.focus();
+  }
+
+  private youtubePanelState() {
+    const t = this.text();
+    return {
+      ...youtubeStatus(),
+      theme: this.theme(),
+      labels: {
+        modeTitle: t.youtubeMode,
+        collapse: t.youtubeCollapse,
+        modeWindow: t.youtubeModeWindow,
+        modePip: t.youtubeModePip,
+        modePanel: t.youtubeModePanel,
+        modeTab: t.youtubeModeTab,
+        modeHint: { window: t.youtubeModeWindowHint, pip: t.youtubeModePipHint, panel: t.youtubeModePanelHint, tab: t.youtubeModeTabHint },
+      },
+    };
+  }
+
+  /** La página que se está viendo en el panel, según la pestaña. */
+  private popupView(popup: Popup): WebContentsView {
+    return popup.tab === 'cpt' ? popup.content : popup.tab === 'ublock' ? popup.adblock : popup.cpfy;
+  }
+
+  private setPopupTab(tab: 'cpt' | 'ublock' | 'youtube'): void {
+    const popup = this.popup;
+    if (!popup || popup.tab === tab) return;
+    popup.tab = tab;
+    this.layoutPopup();
+    this.popupView(popup).webContents.focus();
   }
 
   private closePopup(): void {
     const popup = this.popup;
     if (!popup) return;
     this.popup = null;
-    for (const view of [popup.overlay, popup.content]) {
+    for (const view of [popup.overlay, popup.content, popup.adblock, popup.youtube, popup.cpfy]) {
       try { this.host?.contentView.removeChildView(view); } catch {}
       try { view.webContents.close(); } catch {}
     }
@@ -989,7 +1451,17 @@ export class EmbeddedBrowser {
     const x = area.x + panel.x;
     const y = area.y + panel.y;
     popup.overlay.setBounds({ x, y, width: panel.width, height: POPUP_HEADER });
-    popup.content.setBounds({ x, y: y + POPUP_HEADER, width: panel.width, height: Math.max(0, panel.height - POPUP_HEADER) });
+    const body = { x, y: y + POPUP_HEADER, width: panel.width, height: Math.max(0, panel.height - POPUP_HEADER) };
+    popup.content.setBounds(body);
+    popup.adblock.setBounds(body);
+    // Pestaña YouTube: los ajustes propios arriba y, debajo, los de Control Panel for YouTube
+    const appHeight = Math.min(popup.youtubeHeight, body.height);
+    popup.youtube.setBounds({ ...body, height: appHeight });
+    popup.cpfy.setBounds({ ...body, y: body.y + appHeight, height: Math.max(0, body.height - appHeight) });
+    popup.content.setVisible(popup.tab === 'cpt');
+    popup.adblock.setVisible(popup.tab === 'ublock');
+    popup.youtube.setVisible(popup.tab === 'youtube');
+    popup.cpfy.setVisible(popup.tab === 'youtube');
     this.pushPopupState();
   }
 
@@ -999,9 +1471,11 @@ export class EmbeddedBrowser {
     const t = this.text();
     popup.overlay.webContents.send('xpm-popup:state', {
       theme: this.theme(),
-      title: popup.title,
+      title: popup.tab === 'cpt' ? popup.title : popup.tab === 'ublock' ? '' : popup.ps.youtubeExtension?.version ? `v${popup.ps.youtubeExtension.version}` : '',
+      tab: popup.tab,
+      showUpdate: true,
       updating: popup.updating,
-      labels: { update: t.update, searching: t.searching, close: t.close },
+      labels: { update: t.update, searching: t.searching, close: t.close, tabCpt: t.tabControlPanel, tabUblock: t.tabUblock, tabYoutube: t.tabYoutube },
     });
   }
 
@@ -1012,6 +1486,31 @@ export class EmbeddedBrowser {
     const t = this.text();
     popup.updating = true;
     this.pushPopupState();
+
+    // En la pestaña uBlock, actualizar es volver a descargar las listas de filtros
+    if (popup.tab === 'ublock') {
+      this.toast((await updateAdblockLists()) ? t.adblockUpdated : t.adblockUpdateFailed);
+      if (this.popup === popup) {
+        popup.updating = false;
+        this.pushPopupState();
+      }
+      return;
+    }
+
+    // En la pestaña YouTube, actualizar es buscar una versión nueva de Control Panel for YouTube
+    if (popup.tab === 'youtube') {
+      const beforeYoutube = popup.ps.youtubeExtension?.version;
+      const result = await updateControlPanelForYoutube(popup.ps.ses, popup.ps.youtubeExtension);
+      popup.ps.youtubeExtension = result.extension;
+      this.toast(result.version === null ? t.updateFailed : result.version !== beforeYoutube ? t.updated(result.version) : t.upToDate(result.version));
+      if (this.popup !== popup) return;
+      popup.updating = false;
+      if (result.version && result.version !== beforeYoutube && result.extension?.optionsUrl) {
+        void popup.cpfy.webContents.loadURL(result.extension.optionsUrl).catch(() => {});
+      }
+      this.pushPopupState();
+      return;
+    }
 
     const before = popup.ps.extension?.version;
     const { extension, version } = await updateControlPanelExtension(popup.ps.ses, popup.ps.extension);

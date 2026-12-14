@@ -2,7 +2,7 @@
  * Contrato entre el motor de sincronización (que habla con Supabase) y los datos locales de cada plataforma.
  */
 
-import { AppSettings, BrowserProfile, PostDraft, ProfileFolder, SharedFrom, SidebarLink } from './index';
+import { AppSettings, BrowserProfile, PostDraft, ProfileFolder, ProfileLabel, SharedFrom, SidebarLink } from './index';
 
 /** Contraseña con su valor en claro. Solo cruza entre el core y el motor de sincronización, que la cifra antes de subirla. */
 export interface SyncedPassword {
@@ -32,6 +32,18 @@ export interface SharedProfileData {
   pinPasswordId?: string;
   createdAt: number;
   sharedFrom: SharedFrom;
+  /** Carpeta y orden que el destinatario le ha dado (se sincroniza entre sus dispositivos) */
+  folderId?: string;
+  orderIndex?: number;
+  label?: ProfileLabel;
+}
+
+export interface SharedPlacement {
+  id: string;
+  shareId: string;
+  folderId?: string;
+  orderIndex?: number;
+  label?: ProfileLabel;
 }
 
 export interface SharedPasswordData {
@@ -63,6 +75,8 @@ export interface SyncSnapshot {
   drafts: PostDraft[];
   /** Perfiles compartidos contigo que hay ahora en este dispositivo (no forman parte de `profiles`) */
   sharedProfileIds: string[];
+  /** Carpeta y orden de cada perfil compartido en este dispositivo */
+  sharedPlacements: SharedPlacement[];
   /** Solo si se pide: son datos en claro y no hay motivo para moverlos si no se van a sincronizar */
   secrets?: { passwords: SyncedPassword[]; mails: SyncedMail[] };
 }

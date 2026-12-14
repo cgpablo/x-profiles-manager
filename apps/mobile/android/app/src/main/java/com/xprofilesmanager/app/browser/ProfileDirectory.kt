@@ -12,10 +12,12 @@ object ProfileDirectory {
         val badge: Int = 0,
         val username: String? = null,
         val password: String? = null,
-        val pin: String? = null
+        val pin: String? = null,
+        /** "active" o "inactive": los inactivos se ocultan por defecto, como en el gestor. */
+        val label: String = "active"
     )
 
-    class Folder(val id: String, val name: String, val color: String?)
+    class Folder(val id: String, val name: String, val color: String?, val label: String = "active")
 
     /** Enlace externo del gestor (solo http o https): en el navegador se abre en una pestaña nueva. */
     class Link(val id: String, val label: String, val url: String)

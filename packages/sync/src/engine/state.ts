@@ -10,7 +10,7 @@ export interface Known {
 export interface PendingChange {
   h: string;
   c: string;
-  /** Momento en que se detectó el cambio local: es lo que decide quién gana ("último cambio gana") */
+  /** Momento en que se detectó el cambio local; no demuestra cuándo se editó en realidad. */
   ts: number;
   deleted: boolean;
 }
@@ -23,6 +23,17 @@ export interface KindState {
 }
 
 export type SyncState = Record<KindKey, KindState>;
+
+/** Solo se puede subir una edición si parte de la versión que sigue en la nube. */
+export function canPushOverRemote(
+  known: Known | undefined,
+  pending: PendingChange | undefined,
+  remote: Known,
+  isNewDefault: boolean
+): boolean {
+  if (!pending || pending.ts < remote.ts) return false;
+  return known ? known.h === remote.h && known.c === remote.c : isNewDefault;
+}
 
 const emptyKind = (): KindState => ({ cursor: null, base: {}, pending: {} });
 

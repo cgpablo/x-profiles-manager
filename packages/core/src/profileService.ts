@@ -212,6 +212,8 @@ export class ProfileService {
         isActive: false,
         orderIndex: kept.length + saved.length,
         ...current,
+        ...(remote.orderIndex !== undefined ? { orderIndex: remote.orderIndex } : {}),
+        folderId: remote.folderId,
         id: remote.id,
         name: remote.name,
         color: remote.color,
@@ -224,7 +226,7 @@ export class ProfileService {
         dataDir,
         // Es solo de lectura: se ocultan editar y borrar
         locked: true,
-        label: 'active',
+        label: remote.label ?? current?.label ?? 'active',
         sharedFrom: remote.sharedFrom,
       };
       if (!this.deps.profileData.exists(dataDir)) this.deps.profileData.ensure(dataDir);

@@ -39,6 +39,16 @@ class ProfilePanel(
     private lateinit var foldersTab: android.widget.ImageView
     private lateinit var profilesTab: android.widget.ImageView
     private lateinit var linksTab: android.widget.ImageView
+    private lateinit var labelTab: android.widget.ImageView
+    private lateinit var sortButton: TextView
+    private lateinit var toggleAll: TextView
+    private var shownGroupIds: List<String> = emptyList()
+    private var sortOrder: String? = null
+    private val separators = mutableListOf<View>()
+    private val labelPrefs = context.getSharedPreferences("xpm_panel_labels", Context.MODE_PRIVATE)
+
+    /** Etiquetas que se muestran (por defecto solo las activas, como en el gestor). */
+    private var visibleLabels: Set<String> = labelPrefs.getStringSet("visible", null)?.toSet() ?: setOf("active")
     private var query = ""
     private var dashCount = 1
     private val dp = context.resources.displayMetrics.density
@@ -80,6 +90,7 @@ class ProfilePanel(
         searchField.setTextColor(c.text)
         searchField.background = pill(c.bar, c.border)
         countLabel.setTextColor(c.primary)
+        separators.forEach { it.setBackgroundColor(c.border) }
         updateSearchIcons()
     }
 
@@ -111,11 +122,21 @@ class ProfilePanel(
         }
         foldersTab = iconTab(R.drawable.ic_folder, "Carpetas", true)
         profilesTab = iconTab(R.drawable.ic_profile, "Perfiles", false)
-        tabs.addView(foldersTab, LinearLayout.LayoutParams(0, px(44), 1f).apply { marginEnd = px(8) })
-        tabs.addView(profilesTab, LinearLayout.LayoutParams(0, px(44), 1f))
-        view.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8) })
+        // Contraer o expandir todas las carpetas que se muestran: contrae si alguna está abierta y, si no, expande
+        toggleAll = button("−").apply {
+            setPadding(0, 0, 0, 0)
+            textSize = 18f
+            setOnClickListener {
+                if (shownGroupIds.any { it in expanded }) expanded.removeAll(shownGroupIds.toSet()) else expanded.addAll(shownGroupIds)
+                render()
+            }
+        }
+        tabs.addView(toggleAll, LinearLayout.LayoutParams(px(44), px(44)))
+        tabs.addView(View(context).also { separators.add(it) }, LinearLayout.LayoutParams(px(1), px(18)).apply { marginStart = px(10); marginEnd = px(10) })
+        tabs.addView(foldersTab, LinearLayout.LayoutParams(px(44), px(44)).apply { marginEnd = px(8) })
+        tabs.addView(profilesTab, LinearLayout.LayoutParams(px(44), px(44)).apply { marginEnd = px(8) })
 
-        // Buscador y favoritos en la misma línea
+        // Buscador a todo el ancho
         val searchRow = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         val search = EditText(context).apply {
             hint = "Search profiles..."
@@ -160,35 +181,8 @@ class ProfilePanel(
             })
         }
         searchField = search
-        searchRow.addView(search, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(8) })
-        favoritesChip = button("★").apply {
-            contentDescription = "Favoritos"
-            setOnClickListener {
-                onlyFavorites = !onlyFavorites
-                render()
-            }
-        }
-        searchRow.addView(favoritesChip)
-        // Enlaces externos del gestor: a la derecha de la estrella de favoritos
-        linksTab = android.widget.ImageView(context).apply {
-            setImageResource(R.drawable.ic_link)
-            contentDescription = "Enlaces externos"
-            scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-            setPadding(px(12), px(12), px(12), px(12))
-            setOnClickListener { showLinks = !showLinks; render() }
-        }
-        searchRow.addView(linksTab, LinearLayout.LayoutParams(px(44), px(44)).apply { marginStart = px(8) })
-        view.addView(searchRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8) })
-
-        // Cerrar abiertos + contador y copiar la raya
-        val actions = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        val closeAll = button("✕").apply {
-            contentDescription = "Close actives"
-            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, "Close actives")
-            setOnClickListener { SessionRegistry.closeAll() }
-        }
-        actions.addView(closeAll, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(8) })
-
+        // En pantallas anchas el contador de rayas va en la misma línea que el buscador; en las estrechas, en una línea propia
+        val narrow = context.resources.configuration.screenWidthDp < 600
         val minus = button("−").apply { setOnClickListener { setCount(dashCount - 1) } }
         countValue = TextView(context).apply {
             textSize = 15f
@@ -198,11 +192,74 @@ class ProfilePanel(
         countLabel = countValue
         val plus = button("+").apply { setOnClickListener { setCount(dashCount + 1) } }
         copyButton = button("—").apply { setOnClickListener { copyDash() } }
-        listOf(minus, countValue, plus).forEach { actions.addView(it) }
-        actions.addView(copyButton, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(8) })
-        view.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8) })
+
+        if (narrow) {
+            searchRow.addView(search, LinearLayout.LayoutParams(0, -2, 1f))
+            view.addView(searchRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8) })
+            val dashRow = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+            listOf(minus, countValue, plus).forEach { dashRow.addView(it) }
+            dashRow.addView(copyButton, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(8) })
+            view.addView(dashRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8) })
+        } else {
+            searchRow.addView(search, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(8) })
+            listOf(minus, countValue, plus).forEach { searchRow.addView(it) }
+            searchRow.addView(copyButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
+            view.addView(searchRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8) })
+        }
         setCount(1)
 
+        // Debajo: carpetas, perfiles, favoritos y enlaces externos | cerrar abiertos | etiquetas
+        fun separator() = View(context).also {
+            separators.add(it)
+            tabs.addView(it, LinearLayout.LayoutParams(px(1), px(18)).apply { marginStart = px(2); marginEnd = px(10) })
+        }
+        favoritesChip = button("★").apply {
+            contentDescription = "Favoritos"
+            setOnClickListener {
+                onlyFavorites = !onlyFavorites
+                render()
+            }
+        }
+        tabs.addView(favoritesChip, LinearLayout.LayoutParams(px(44), px(44)).apply { marginEnd = px(8) })
+        linksTab = android.widget.ImageView(context).apply {
+            setImageResource(R.drawable.ic_link)
+            contentDescription = "Enlaces externos"
+            scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+            setPadding(px(12), px(12), px(12), px(12))
+            setOnClickListener { showLinks = !showLinks; render() }
+        }
+        tabs.addView(linksTab, LinearLayout.LayoutParams(px(44), px(44)))
+        separator()
+        // Orden por nombre: sin orden -> A→Z -> Z→A, igual que el botón AZ de la vista de carpetas del gestor
+        sortButton = button("AZ").apply {
+            setPadding(0, 0, 0, 0)
+            contentDescription = "Ordenar A→Z"
+            setOnClickListener {
+                sortOrder = when (sortOrder) { null -> "asc"; "asc" -> "desc"; else -> null }
+                render()
+            }
+        }
+        tabs.addView(sortButton, LinearLayout.LayoutParams(px(44), px(44)).apply { marginEnd = px(8) })
+        labelTab = android.widget.ImageView(context).apply {
+            setImageResource(R.drawable.ic_tag)
+            contentDescription = "Etiquetas"
+            scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+            setPadding(px(12), px(12), px(12), px(12))
+            setOnClickListener { showLabelMenu() }
+        }
+        tabs.addView(labelTab, LinearLayout.LayoutParams(px(44), px(44)))
+        separator()
+        val closeAll = button("✕").apply {
+            contentDescription = "Close actives"
+            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, "Close actives")
+            setOnClickListener { SessionRegistry.closeAll() }
+        }
+        tabs.addView(closeAll, LinearLayout.LayoutParams(px(44), px(44)))
+        view.addView(android.widget.HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(tabs)
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8) })
         list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         view.addView(ScrollView(context).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
         render()
@@ -226,10 +283,43 @@ class ProfilePanel(
         render()
     }
 
+    private fun sorted(entries: List<ProfileDirectory.Entry>): List<ProfileDirectory.Entry> = when (sortOrder) {
+        "asc" -> entries.sortedWith { a, b -> a.name.compareTo(b.name, ignoreCase = true) }
+        "desc" -> entries.sortedWith { a, b -> b.name.compareTo(a.name, ignoreCase = true) }
+        else -> entries
+    }
+
+    private fun hiddenFolderIds(): Set<String> =
+        ProfileDirectory.folders.filter { it.label !in visibleLabels }.map { it.id }.toSet()
+
+    /** Un perfil se muestra si su etiqueta se muestra y no está en una carpeta oculta (una carpeta oculta esconde su contenido). */
+    private fun labelShown(entry: ProfileDirectory.Entry): Boolean =
+        entry.label in visibleLabels && (entry.folderId == null || entry.folderId !in hiddenFolderIds())
+
     private fun matches(entry: ProfileDirectory.Entry): Boolean {
         val q = query.lowercase()
-        return (!onlyFavorites || entry.starred) &&
+        return labelShown(entry) && (!onlyFavorites || entry.starred) &&
             (q.isEmpty() || entry.name.lowercase().contains(q) || (entry.account ?: "").lowercase().contains(q))
+    }
+
+    /** Elegir qué etiquetas se muestran (perfiles y carpetas), con cuántos hay de cada una. */
+    private fun showLabelMenu() {
+        val faces = listOf("active" to ":) Active", "inactive" to ":( Inactive")
+        val items = faces.map { (id, name) ->
+            val count = ProfileDirectory.entries.count { it.label == id }
+            "$name ($count)"
+        }.toTypedArray()
+        val checked = faces.map { it.first in visibleLabels }.toBooleanArray()
+        androidx.appcompat.app.AlertDialog.Builder(context)
+            .setTitle("Show profiles & folders")
+            .setMultiChoiceItems(items, checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton("OK") { _, _ ->
+                visibleLabels = faces.filterIndexed { i, _ -> checked[i] }.map { it.first }.toSet()
+                labelPrefs.edit().putStringSet("visible", visibleLabels).apply()
+                render()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun tabStyle(tab: android.widget.ImageView, selected: Boolean) {
@@ -240,6 +330,15 @@ class ProfilePanel(
 
     /** Repinta la lista según la pestaña, el buscador y el filtro de favoritos. */
     fun render() {
+        renderList()
+        val anyExpanded = shownGroupIds.any { it in expanded }
+        toggleAll.text = if (anyExpanded) "−" else "+"
+        toggleAll.contentDescription = if (anyExpanded) "Contraer todas las carpetas" else "Expandir todas las carpetas"
+        toggleAll.isEnabled = showFolders && !showLinks && shownGroupIds.isNotEmpty()
+        toggleAll.alpha = if (toggleAll.isEnabled) 1f else 0.35f
+    }
+
+    private fun renderList() {
         restyle()
         val c = palette
         favoritesChip.background = if (onlyFavorites) pill(c.favoriteFill, c.favoriteStroke) else pill(c.surface, c.border)
@@ -250,7 +349,15 @@ class ProfilePanel(
         tabStyle(foldersTab, showFolders && !showLinks)
         tabStyle(profilesTab, !showFolders && !showLinks)
         tabStyle(linksTab, showLinks)
+        sortButton.text = when (sortOrder) { null -> "AZ"; "asc" -> "A↓"; else -> "Z↓" }
+        sortButton.background = if (sortOrder != null) pill(c.primary, c.primary) else pill(c.surface, c.border)
+        sortButton.setTextColor(if (sortOrder != null) Color.WHITE else c.text)
+        val labelsCustom = visibleLabels != setOf("active")
+        labelTab.background = if (labelsCustom) pill(c.primary, c.primary) else pill(c.surface, c.border)
+        labelTab.setColorFilter(if (labelsCustom) Color.WHITE else c.muted)
+
         list.removeAllViews()
+        shownGroupIds = emptyList()
         if (showLinks) {
             val q = query.lowercase()
             val shownLinks = links.filter { q.isEmpty() || it.label.lowercase().contains(q) }
@@ -258,7 +365,7 @@ class ProfilePanel(
             return
         }
         val active = SessionRegistry.ids().toSet()
-        val shown = ProfileDirectory.entries.filter { matches(it) }
+        val shown = sorted(ProfileDirectory.entries.filter { matches(it) })
 
         if (!showFolders) {
             if (shown.isEmpty()) addEmpty() else shown.forEach { addProfileRow(it, active, 0) }
@@ -269,16 +376,17 @@ class ProfilePanel(
         val filtering = query.isNotEmpty() || onlyFavorites
         val groups = buildList {
             add(Triple(OTHERS_ID, "OTHERS", null as String?))
-            ProfileDirectory.folders.forEach { add(Triple(it.id, it.name, it.color)) }
+            ProfileDirectory.folders.filter { it.label in visibleLabels }.forEach { add(Triple(it.id, it.name, it.color)) }
         }
         var any = false
         for ((id, name, color) in groups) {
             val folderId = id.takeIf { it != OTHERS_ID }
             val all = ProfileDirectory.entries.filter { (it.folderId ?: "") == (folderId ?: "") }
-            val inFolder = all.filter { matches(it) }
+            val inFolder = sorted(all.filter { matches(it) })
             if (filtering && inFolder.isEmpty()) continue
             if (!filtering && all.isEmpty() && id == OTHERS_ID) continue
             any = true
+            shownGroupIds = shownGroupIds + id
             // Al filtrar, las carpetas con resultados se muestran abiertas
             val open = filtering || id in expanded
             addFolderRow(id, name, color, inFolder.size, open)
@@ -348,11 +456,17 @@ class ProfilePanel(
             textSize = 15f
             maxLines = 1
         }, LinearLayout.LayoutParams(0, -2, 1f))
+        // Contador de perfiles: el mismo cuadrado que en la barra lateral de la app
         row.addView(TextView(context).apply {
             text = count.toString()
             setTextColor(palette.muted)
-            textSize = 13f
-        })
+            textSize = 12f
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                cornerRadius = 3 * dp
+                setColor(palette.surface)
+            }
+        }, LinearLayout.LayoutParams(px(28), px(28)))
         list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(6) })
     }
 

@@ -2,7 +2,7 @@ import type { BrowserLauncher, BrowserProfile, PostImage, ProcessInfo } from '@x
 import { ProfileBrowser } from './profileBrowser';
 
 /** Cada cuánto se leen las notificaciones de los perfiles abiertos mientras el gestor está delante. */
-const NOTIFICATIONS_POLL_MS = 15_000;
+const NOTIFICATIONS_POLL_MS = 3_000;
 /** Unas notificaciones que nadie ha visto en este tiempo ya no se dan por buenas. */
 const NOTIFICATIONS_STALE_MS = 6 * 60 * 60 * 1000;
 
@@ -32,7 +32,7 @@ export class AndroidLauncher implements BrowserLauncher {
     private exists: (profileId: string) => boolean,
     private credentialsFor: (profileId: string) => { username?: string; password?: string; pin?: string },
     /** Perfiles y carpetas actuales, para el panel lateral del navegador. */
-    private directory: () => { profiles: BrowserProfile[]; folders: Array<{ id: string; name: string; color?: string }>; links: Array<{ id: string; label: string; url: string }> }
+    private directory: () => { profiles: BrowserProfile[]; folders: Array<{ id: string; name: string; color?: string; label?: string }>; links: Array<{ id: string; label: string; url: string }> }
   ) {
     void ProfileBrowser.addListener('sessionsChanged', (event) => {
       this.active = new Set(event.profileIds);
@@ -78,9 +78,10 @@ export class AndroidLauncher implements BrowserLauncher {
           badge: freshNotifications(p),
           account: p.xAccount || undefined,
           folderId: p.folderId || undefined,
+          label: p.label ?? 'active',
           ...this.credentialsFor(p.id),
         })),
-        folders: folders.map((f) => ({ id: f.id, name: f.name, color: f.color })),
+        folders: folders.map((f) => ({ id: f.id, name: f.name, color: f.color, label: f.label ?? 'active' })),
         links: links.map((l) => ({ id: l.id, label: l.label, url: l.url })),
       }).catch((error) => console.error('syncProfiles failed', error));
     }, delay);
@@ -104,7 +105,8 @@ export class AndroidLauncher implements BrowserLauncher {
   }
 
   async refresh(): Promise<void> {
-    void this.pollNotifications();
+    // Al volver del navegador se leen dos veces seguidas: la segunda confirma el número sin esperar al siguiente turno
+    void this.pollNotifications().then(() => setTimeout(() => void this.pollNotifications(), 1_000));
     try {
       this.active = new Set((await ProfileBrowser.getActive()).profileIds);
     } catch (error) {

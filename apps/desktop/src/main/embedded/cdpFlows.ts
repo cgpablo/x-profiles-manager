@@ -155,7 +155,6 @@ export async function pinSequence(send: Send, alreadyOnPinRecovery: boolean, pin
   }
   if (!onPinRecovery) return true;
 
-  await pressTab(send);
   await sleep(500);
   await typeText(send, pin, 500);
   return true;

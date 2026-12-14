@@ -31,12 +31,14 @@ export interface ProfileBrowserPlugin {
       badge?: number;
       account?: string;
       folderId?: string;
+      /** Etiqueta del perfil: active (por defecto) o inactive */
+      label?: string;
       /** Solo en memoria nativa */
       username?: string;
       password?: string;
       pin?: string;
     }>;
-    folders: Array<{ id: string; name: string; color?: string }>;
+    folders: Array<{ id: string; name: string; color?: string; label?: string }>;
     /** Enlaces externos del gestor (solo los visibles) */
     links?: Array<{ id: string; label: string; url: string }>;
   }): Promise<void>;

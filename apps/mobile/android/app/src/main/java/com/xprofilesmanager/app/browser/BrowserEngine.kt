@@ -16,6 +16,10 @@ object BrowserEngine {
     private const val CONTROL_PANEL_ID = "{5cce4ab5-3d47-41b9-af5e-8203eea05245}"
     private const val CONTROL_PANEL_XPI =
         "https://addons.mozilla.org/firefox/downloads/latest/control-panel-for-twitter/latest.xpi"
+    private const val UBLOCK_ID = "uBlock0@raymondhill.net"
+    private const val UBLOCK_XPI = "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"
+    private const val YOUTUBE_CP_ID = "control-panel-for-youtube@jbscript.dev"
+    private const val YOUTUBE_CP_XPI = "https://addons.mozilla.org/firefox/downloads/latest/control-panel-for-youtube/latest.xpi"
 
     private const val PREFS = "extension_updates"
     private const val KEY_LAST_CHECK = "last_check"
@@ -59,8 +63,61 @@ object BrowserEngine {
         )
     }
 
+    /** Busca una versión nueva de uBlock Origin (el botón Actualizar de su pestaña). `onDone` recibe la versión resultante. */
+    fun updateYoutubeCp(onDone: (String?) -> Unit) {
+        val controller = runtime?.webExtensionController
+        val ext = youtubeCp
+        if (controller == null || ext == null) { onDone(null); return }
+        controller.update(ext).accept(
+            { updated ->
+                if (updated == null) { onDone(ext.metaData.version); return@accept }
+                controller.list().accept(
+                    { all ->
+                        val fresh = all?.firstOrNull { it.id == YOUTUBE_CP_ID } ?: updated
+                        youtubeCp = fresh
+                        onDone(fresh.metaData.version)
+                    },
+                    { err -> Log.e(TAG, "extension list failed after Control Panel for YouTube update", err); onDone(updated.metaData.version) }
+                )
+            },
+            { err -> Log.e(TAG, "Control Panel for YouTube update failed", err); onDone(null) }
+        )
+    }
+
+    fun updateUblock(onDone: (String?) -> Unit) {
+        val controller = runtime?.webExtensionController
+        val ext = ublock
+        if (controller == null || ext == null) { onDone(null); return }
+        controller.update(ext).accept(
+            { updated ->
+                if (updated == null) { onDone(ext.metaData.version); return@accept }
+                controller.list().accept(
+                    { all ->
+                        val fresh = all?.firstOrNull { it.id == UBLOCK_ID } ?: updated
+                        ublock = fresh
+                        onDone(fresh.metaData.version)
+                    },
+                    { err -> Log.e(TAG, "extension list failed after uBlock update", err); onDone(updated.metaData.version) }
+                )
+            },
+            { err -> Log.e(TAG, "uBlock Origin update failed", err); onDone(null) }
+        )
+    }
+
     var helper: WebExtension? = null
         private set
+
+    /** uBlock Origin, una vez instalado; su página de ajustes es la pestaña «uBlock» del panel de extensiones. */
+    var ublock: WebExtension? = null
+        private set
+
+    fun ublockOptionsUrl(): String? = ublock?.metaData?.optionsPageUrl?.takeIf { it.isNotEmpty() }
+
+    /** Control Panel for YouTube, una vez instalado; su página de ajustes es la pestaña «YouTube» del panel de extensiones. */
+    var youtubeCp: WebExtension? = null
+        private set
+
+    fun youtubeCpOptionsUrl(): String? = youtubeCp?.metaData?.optionsPageUrl?.takeIf { it.isNotEmpty() }
 
     fun currentRuntime(): GeckoRuntime? = runtime
 
@@ -112,6 +169,38 @@ object BrowserEngine {
 
         controller.list().accept(
             { list ->
+                val existing = list?.firstOrNull { it.id == UBLOCK_ID }
+                if (existing != null) {
+                    ublock = existing
+                } else {
+                    Log.i(TAG, "installing uBlock Origin")
+                    controller.install(UBLOCK_XPI).accept(
+                        {
+                            // Como con Control Panel, el objeto de install() llega sin la URL de opciones: se pide de nuevo a list()
+                            controller.list().accept(
+                                { all -> ublock = all?.firstOrNull { it.id == UBLOCK_ID } ?: it },
+                                { err -> Log.e(TAG, "extension list failed after uBlock install", err) }
+                            )
+                        },
+                        { err -> Log.e(TAG, "uBlock Origin install failed", err) }
+                    )
+                }
+                val youtubeCpInstalled = list?.firstOrNull { it.id == YOUTUBE_CP_ID }
+                if (youtubeCpInstalled != null) {
+                    youtubeCp = youtubeCpInstalled
+                } else {
+                    Log.i(TAG, "installing Control Panel for YouTube")
+                    controller.install(YOUTUBE_CP_XPI).accept(
+                        {
+                            // Como con las demás, el objeto de install() llega sin la URL de opciones: se pide de nuevo a list()
+                            controller.list().accept(
+                                { all -> youtubeCp = all?.firstOrNull { it.id == YOUTUBE_CP_ID } ?: it },
+                                { err -> Log.e(TAG, "extension list failed after Control Panel for YouTube install", err) }
+                            )
+                        },
+                        { err -> Log.e(TAG, "Control Panel for YouTube install failed", err) }
+                    )
+                }
                 val installed = list?.firstOrNull { it.id == CONTROL_PANEL_ID }
                 if (installed != null) {
                     ExtensionBridge.bind(installed)

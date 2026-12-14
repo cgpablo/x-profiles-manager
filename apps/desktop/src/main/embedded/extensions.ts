@@ -72,7 +72,7 @@ export async function loadControlPanelExtension(session: Session): Promise<Loade
   if (!dir) return null;
 
   try {
-    const extension = await session.loadExtension(dir, { allowFileAccess: true });
+    const extension = await (session.extensions ?? session).loadExtension(dir, { allowFileAccess: true });
     const manifest = extension.manifest as {
       options_page?: string;
       options_ui?: { page?: string };
@@ -119,7 +119,88 @@ export async function updateControlPanelExtension(
   if (current && current.version === version) return { extension: current, version };
 
   if (current) {
-    try { await session.removeExtension(current.id); } catch {}
+    try { await (session.extensions ?? session).removeExtension(current.id); } catch {}
   }
   return { extension: await loadControlPanelExtension(session), version };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Control Panel for YouTube (https://github.com/insin/control-panel-for-youtube). No está en la tienda de Chrome con un
+// identificador estable que podamos usar aquí: se baja el .zip MV3 de la última versión publicada en GitHub.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const YOUTUBE_CP_DIR = 'control-panel-for-youtube';
+const YOUTUBE_CP_RELEASE = 'https://api.github.com/repos/insin/control-panel-for-youtube/releases/latest';
+
+async function downloadYoutubeCp(dest: string): Promise<void> {
+  const release = await net.fetch(YOUTUBE_CP_RELEASE, { headers: { Accept: 'application/vnd.github+json' } });
+  if (!release.ok) throw new Error(`Release lookup failed (${release.status})`);
+  const asset = ((await release.json()) as { assets?: { name: string; browser_download_url: string }[] }).assets?.find((a) => /\.mv3\.zip$/.test(a.name));
+  if (!asset) throw new Error('No MV3 build in the latest release');
+  const response = await net.fetch(asset.browser_download_url);
+  if (!response.ok) throw new Error(`Extension download failed (${response.status})`);
+
+  const staging = `${dest}.tmp`;
+  fs.rmSync(staging, { recursive: true, force: true });
+  fs.mkdirSync(staging, { recursive: true });
+  new AdmZip(Buffer.from(await response.arrayBuffer())).extractAllTo(staging, true);
+  fs.writeFileSync(path.join(staging, FETCHED_MARKER), String(Date.now()));
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.renameSync(staging, dest);
+}
+
+async function ensureYoutubeCp(): Promise<string | null> {
+  const dest = path.join(extensionsDir(), YOUTUBE_CP_DIR);
+  const cached = fs.existsSync(path.join(dest, 'manifest.json'));
+  const fetchedAt = Number(fs.existsSync(path.join(dest, FETCHED_MARKER)) ? fs.readFileSync(path.join(dest, FETCHED_MARKER), 'utf8') : 0);
+  if (cached && Date.now() - fetchedAt <= REFRESH_AFTER_MS) return dest;
+  try {
+    fs.mkdirSync(extensionsDir(), { recursive: true });
+    await downloadYoutubeCp(dest);
+    return dest;
+  } catch (error) {
+    console.error('[Embedded] Could not download Control Panel for YouTube:', error);
+    return cached ? dest : null;
+  }
+}
+
+/** Carga Control Panel for YouTube en la sesión. Devuelve null si no está disponible (sin conexión la primera vez). */
+export async function loadControlPanelForYoutube(session: Session): Promise<LoadedExtension | null> {
+  const dir = await ensureYoutubeCp();
+  if (!dir) return null;
+  try {
+    const extension = await (session.extensions ?? session).loadExtension(dir, { allowFileAccess: true });
+    const manifest = extension.manifest as { options_page?: string; options_ui?: { page?: string } };
+    const page = manifest.options_ui?.page ?? manifest.options_page;
+    return {
+      id: extension.id,
+      name: extension.name,
+      version: extension.version,
+      optionsUrl: page ? `chrome-extension://${extension.id}/${page}` : undefined,
+    };
+  } catch (error) {
+    console.error('[Embedded] Could not load Control Panel for YouTube:', error);
+    return null;
+  }
+}
+
+/** Busca una versión nueva de Control Panel for YouTube y, si la hay, la vuelve a cargar. `version: null` si no se pudo. */
+export async function updateControlPanelForYoutube(
+  session: Session,
+  current: LoadedExtension | null
+): Promise<{ extension: LoadedExtension | null; version: string | null }> {
+  const dest = path.join(extensionsDir(), YOUTUBE_CP_DIR);
+  try {
+    fs.mkdirSync(extensionsDir(), { recursive: true });
+    await downloadYoutubeCp(dest);
+  } catch (error) {
+    console.error('[Embedded] Could not check for Control Panel for YouTube updates:', error);
+    return { extension: current, version: null };
+  }
+  const version: string = JSON.parse(fs.readFileSync(path.join(dest, 'manifest.json'), 'utf8')).version;
+  if (current && current.version === version) return { extension: current, version };
+  if (current) {
+    try { await (session.extensions ?? session).removeExtension(current.id); } catch {}
+  }
+  return { extension: await loadControlPanelForYoutube(session), version };
 }

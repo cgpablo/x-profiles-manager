@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" data-theme="dim">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'" />
+  <link rel="stylesheet" href="theme.css" />
+  <link rel="stylesheet" href="adblock.css" />
+</head>
+<body>
+  <section class="card">
+    <div class="row">
+      <div id="modeTitle" class="strong"></div>
+      <button id="collapse" class="chev" aria-expanded="true"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button>
+    </div>
+    <div id="modeBody">
+    <div class="seg" role="radiogroup">
+      <button id="modeWindow" class="seg-btn" data-mode="window" role="radio"></button>
+      <button id="modePip" class="seg-btn" data-mode="pip" role="radio"></button>
+      <button id="modePanel" class="seg-btn" data-mode="panel" role="radio"></button>
+      <button id="modeTab" class="seg-btn" data-mode="tab" role="radio"></button>
+    </div>
+    <div id="modeHint" class="muted"></div>
+    </div>
+  </section>
+  <script src="youtube.js"></script>
+</body>
+</html>

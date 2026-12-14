@@ -84,7 +84,8 @@ class ProfileBrowserPlugin : Plugin() {
                 o.optInt("badge", 0),
                 o.optString("username").takeIf { it.isNotEmpty() },
                 o.optString("password").takeIf { it.isNotEmpty() },
-                o.optString("pin").takeIf { it.isNotEmpty() }
+                o.optString("pin").takeIf { it.isNotEmpty() },
+                o.optString("label").takeIf { it.isNotEmpty() } ?: "active"
             )
         }
         val folderArray = call.getArray("folders") ?: JSArray()
@@ -93,7 +94,8 @@ class ProfileBrowserPlugin : Plugin() {
             com.xprofilesmanager.app.browser.ProfileDirectory.Folder(
                 o.getString("id"),
                 o.optString("name"),
-                o.optString("color").takeIf { it.isNotEmpty() }
+                o.optString("color").takeIf { it.isNotEmpty() },
+                o.optString("label").takeIf { it.isNotEmpty() } ?: "active"
             )
         }
         val linkArray = call.getArray("links") ?: JSArray()

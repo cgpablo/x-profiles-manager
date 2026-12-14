@@ -4,14 +4,14 @@
 
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Tag } from 'reicon-react';
-import type { BrowserProfile, ProfileLabel } from '@xpm/core';
+import type { ProfileLabel } from '@xpm/core';
 import { LABEL_FACE, PROFILE_LABELS, ProfileLabelFilterContext, labelOf } from '../profileLabels';
 import { useT } from '../i18n';
 import './ProfileLabel.css';
 
 interface ProfileLabelFilterButtonProps {
   /** Para mostrar cuántos perfiles hay con cada etiqueta */
-  profiles: BrowserProfile[];
+  profiles: Array<{ label?: ProfileLabel }>;
   /** Carpeta (o vista) a la que se aplica el filtro */
   scope: string;
 }

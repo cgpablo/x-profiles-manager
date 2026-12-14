@@ -123,6 +123,9 @@ export async function fetchSharedSet(sb: SupabaseClient, userId: string, private
       imagePath,
       pinPasswordId,
       createdAt: Date.parse(profile.created_at) || now,
+      folderId: share.recipient_folder_id ?? undefined,
+      orderIndex: share.recipient_sort_order ?? undefined,
+      label: share.recipient_label === 'inactive' ? 'inactive' : 'active',
       sharedFrom: { shareId: share.id, ownerId: share.owner_id, ownerLabel: ownerLabel.get(share.owner_id) ?? 'Someone', expiresAt },
     });
   }

@@ -15,6 +15,7 @@ import AccountSection from './AccountSection';
 import { runUpdateCheck, useUpdateState } from '../updates/updateStore';
 import EncryptionSection from './EncryptionSection';
 import { useAuth } from '../auth/AuthContext';
+import { DATA_SYNCED_EVENT } from '../dataEvents';
 import ExternalLinksEditor from './ExternalLinksEditor';
 import SidebarOrderEditor, { SIDEBAR_VISIBILITY_KEYS } from './SidebarOrderEditor';
 import { getSidebarLinks } from '@xpm/core';
@@ -56,6 +57,8 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
   const caps = useCapabilities();
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [originalSettings, setOriginalSettings] = useState<AppSettings | null>(null);
+  const originalRef = useRef<AppSettings | null>(null);
+  originalRef.current = originalSettings;
   const [loading, setLoading] = useState(true);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showSidebarConfig, setShowSidebarConfig] = useState(false);
@@ -79,11 +82,13 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
   const [isClearing, setIsClearing] = useState(false);
   const controlPanelFileRef = useRef<HTMLInputElement>(null);
 
-  const saveControlPanelFile = async (file: File) => {
+  const youtubeFileRef = useRef<HTMLInputElement>(null);
+
+  const saveControlPanelFile = async (file: File, key: 'controlPanelConfig' | 'youtubeConfig' = 'controlPanelConfig') => {
     try {
       const parsed: unknown = JSON.parse(await file.text());
       if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('Not an object');
-      await updateSidebarPrefs({ controlPanelConfig: { fileName: file.name, config: parsed as Record<string, unknown> } });
+      await updateSidebarPrefs({ [key]: { fileName: file.name, config: parsed as Record<string, unknown> } });
       showStatus(t('Configuration saved'));
     } catch (error) {
       console.error('Invalid Control Panel config file:', error);
@@ -91,8 +96,8 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
     }
   };
 
-  const downloadControlPanelConfig = async () => {
-    const saved = settings?.platformPreferences?.controlPanelConfig;
+  const downloadControlPanelConfig = async (key: 'controlPanelConfig' | 'youtubeConfig' = 'controlPanelConfig') => {
+    const saved = settings?.platformPreferences?.[key];
     if (!saved) return;
     const text = JSON.stringify(saved.config, null, 2);
     try {
@@ -137,6 +142,25 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
 
   useEffect(() => {
     loadSettings();
+  }, [platformAPI]);
+
+  // Los ajustes de la cuenta (p. ej. la config de Control Panel) pueden llegar de otro dispositivo con la pantalla abierta
+  useEffect(() => {
+    const refresh = async () => {
+      try {
+        const remote = await platformAPI.settings.get();
+        setSettings((current) => {
+          if (!current) return remote;
+          const unsaved = JSON.stringify(current) !== JSON.stringify(originalRef.current);
+          return unsaved ? { ...current, platformPreferences: { ...current.platformPreferences, controlPanelConfig: remote.platformPreferences?.controlPanelConfig, youtubeConfig: remote.platformPreferences?.youtubeConfig } } : remote;
+        });
+        setOriginalSettings(remote);
+      } catch (error) {
+        console.error('Error refreshing settings:', error);
+      }
+    };
+    window.addEventListener(DATA_SYNCED_EVENT, refresh);
+    return () => window.removeEventListener(DATA_SYNCED_EVENT, refresh);
   }, [platformAPI]);
 
   const loadSettings = async () => {
@@ -489,7 +513,7 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
             <h3>{t('About')}</h3>
             <div className="info-item">
               <strong>{t('App Version')}</strong>
-              <span>4.0.0</span>
+              <span>4.1.0</span>
             </div>
             <div className="info-item">
               <strong>{t('Updates')}</strong>
@@ -778,6 +802,46 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                   </button>
                   {settings.platformPreferences?.controlPanelConfig && (
                     <button className="explore-button" onClick={() => void downloadControlPanelConfig()}>
+                      {t('Download')}
+                    </button>
+                  )}
+                </div>
+                <small>{t('The file is saved to your account and shared with your other devices. Download saves a copy.')}</small>
+              </div>
+            )}
+
+            {caps.controlPanelConfig && (
+              <div className="setting-item">
+                <label htmlFor="youtubeConfig">{t('YouTube extension config')}</label>
+                <input
+                  ref={youtubeFileRef}
+                  id="youtubeConfig"
+                  type="file"
+                  accept=".json,.txt,application/json,text/plain"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) void saveControlPanelFile(file, 'youtubeConfig');
+                  }}
+                />
+                <div className="input-with-button">
+                  <input
+                    type="text"
+                    readOnly
+                    className="input-field"
+                    value={settings.platformPreferences?.youtubeConfig?.fileName ?? ''}
+                    placeholder={t('No file selected')}
+                    onClick={() => youtubeFileRef.current?.click()}
+                  />
+                  <button
+                    className="explore-button"
+                    onClick={() => youtubeFileRef.current?.click()}
+                  >
+                    {t('Browse')}
+                  </button>
+                  {settings.platformPreferences?.youtubeConfig && (
+                    <button className="explore-button" onClick={() => void downloadControlPanelConfig('youtubeConfig')}>
                       {t('Download')}
                     </button>
                   )}

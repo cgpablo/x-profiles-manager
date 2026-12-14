@@ -1477,8 +1477,6 @@ end tell`;
             return;
           }
 
-          // Move focus into the PIN input, then type the PIN digit by digit
-          await this.pressTab(send);
           await this.delay(500);
           await this.typeTextWithDelay(send, pin, 500);
           console.log('✓ PinFill: PIN typed');

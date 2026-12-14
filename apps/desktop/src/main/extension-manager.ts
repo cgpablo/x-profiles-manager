@@ -268,7 +268,7 @@ export class ExtensionManager {
             return;
           }
           try {
-            await sess.loadExtension(dir, { allowFileAccess: true });
+            await (sess.extensions ?? sess).loadExtension(dir, { allowFileAccess: true });
             console.log(`[ExtensionManager] ${spec.dirName} loaded into ${partition}`);
           } catch (err) {
             console.warn(`[ExtensionManager] Failed to load ${spec.dirName}:`, err);
