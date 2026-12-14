@@ -69,6 +69,7 @@ class ProfilePanel(
 
     private val buttons = mutableListOf<TextView>()
     private lateinit var searchField: EditText
+    private lateinit var collapseToggle: android.widget.ImageView
     private lateinit var countLabel: TextView
 
     private fun button(label: String, width: Int? = null) = TextView(context).apply {
@@ -90,6 +91,8 @@ class ProfilePanel(
             it.setTextColor(c.text)
             it.background = pill(c.surface, c.border)
         }
+        collapseToggle.background = pill(c.surface, c.border)
+        collapseToggle.setColorFilter(c.text)
         searchField.setHintTextColor(c.muted)
         searchField.setTextColor(c.text)
         searchField.background = pill(c.bar, c.border)
@@ -116,7 +119,8 @@ class ProfilePanel(
         }
 
         // Pestañas: carpetas / perfiles, con los mismos iconos que el gestor
-        val tabs = LinearLayout(context)
+        val tabs = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+        val tabs2 = LinearLayout(context).apply { gravity = Gravity.CENTER }
         fun iconTab(icon: Int, description: String, folders: Boolean) = android.widget.ImageView(context).apply {
             setImageResource(icon)
             contentDescription = description
@@ -197,17 +201,38 @@ class ProfilePanel(
         val plus = button("+").apply { setOnClickListener { setCount(dashCount + 1) } }
         copyButton = button("—").apply { setOnClickListener { copyDash() } }
 
+        val collapsible = mutableListOf<View>(tabs2)
+        val collapseButton = android.widget.ImageView(context).apply {
+            setImageResource(R.drawable.ic_chevron_up)
+            scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+            setPadding(px(11), px(11), px(11), px(11))
+        }
+        collapseToggle = collapseButton
+        fun applyCollapsed() {
+            val hide = labelPrefs.getBoolean("toolsCollapsed", false)
+            collapseButton.rotation = if (hide) 180f else 0f
+            collapsible.forEach { it.visibility = if (hide) View.GONE else View.VISIBLE }
+            tabs.layoutParams = (tabs.layoutParams as LinearLayout.LayoutParams).apply { bottomMargin = px(if (hide) 12 else 4) }
+        }
+        collapseButton.setOnClickListener {
+            labelPrefs.edit().putBoolean("toolsCollapsed", !labelPrefs.getBoolean("toolsCollapsed", false)).apply()
+            applyCollapsed()
+        }
         if (narrow) {
             searchRow.addView(search, LinearLayout.LayoutParams(0, -2, 1f))
+            searchRow.addView(collapseButton, LinearLayout.LayoutParams(px(44), px(44)).apply { marginStart = px(8) })
             view.addView(searchRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8) })
             val dashRow = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
             listOf(minus, countValue, plus).forEach { dashRow.addView(it) }
             dashRow.addView(copyButton, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(8) })
+            collapsible.add(dashRow)
             view.addView(dashRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8) })
         } else {
             searchRow.addView(search, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(8) })
             listOf(minus, countValue, plus).forEach { searchRow.addView(it) }
             searchRow.addView(copyButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
+            searchRow.addView(collapseButton, LinearLayout.LayoutParams(px(44), px(44)).apply { marginStart = px(8) })
+            collapsible.addAll(listOf(minus, countValue, plus, copyButton))
             view.addView(searchRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8) })
         }
         setCount(1)
@@ -215,7 +240,7 @@ class ProfilePanel(
         // Debajo: carpetas, perfiles, favoritos y enlaces externos | cerrar abiertos | etiquetas
         fun separator() = View(context).also {
             separators.add(it)
-            tabs.addView(it, LinearLayout.LayoutParams(px(1), px(18)).apply { marginStart = px(2); marginEnd = px(10) })
+            tabs2.addView(it, LinearLayout.LayoutParams(px(1), px(18)).apply { marginStart = px(8); marginEnd = px(8) })
         }
         favoritesChip = button("★").apply {
             contentDescription = tr("favorites")
@@ -232,7 +257,7 @@ class ProfilePanel(
             setPadding(px(12), px(12), px(12), px(12))
             setOnClickListener { showLinks = !showLinks; render() }
         }
-        tabs.addView(linksTab, LinearLayout.LayoutParams(px(44), px(44)))
+        tabs2.addView(linksTab, LinearLayout.LayoutParams(px(44), px(44)))
         separator()
         // Orden por nombre: sin orden -> A→Z -> Z→A, igual que el botón AZ de la vista de carpetas del gestor
         sortButton = button("AZ").apply {
@@ -242,7 +267,7 @@ class ProfilePanel(
                 render()
             }
         }
-        tabs.addView(sortButton, LinearLayout.LayoutParams(px(44), px(44)).apply { marginEnd = px(8) })
+        tabs2.addView(sortButton, LinearLayout.LayoutParams(px(44), px(44)).apply { marginEnd = px(8) })
         labelTab = android.widget.ImageView(context).apply {
             setImageResource(R.drawable.ic_tag)
             contentDescription = tr("labels")
@@ -250,18 +275,16 @@ class ProfilePanel(
             setPadding(px(12), px(12), px(12), px(12))
             setOnClickListener { showLabelMenu() }
         }
-        tabs.addView(labelTab, LinearLayout.LayoutParams(px(44), px(44)))
+        tabs2.addView(labelTab, LinearLayout.LayoutParams(px(44), px(44)))
         separator()
         val closeAll = button("✕").apply {
             closeAllButton = this
             setOnClickListener { SessionRegistry.closeAll() }
         }
-        tabs.addView(closeAll, LinearLayout.LayoutParams(px(44), px(44)))
-        view.addView(android.widget.HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            addView(tabs)
-        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8) })
+        tabs2.addView(closeAll, LinearLayout.LayoutParams(px(44), px(44)))
+        view.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(4) })
+        view.addView(tabs2, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8) })
+        applyCollapsed()
         list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         view.addView(ScrollView(context).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
         render()

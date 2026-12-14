@@ -684,7 +684,17 @@ class BrowserActivity : AppCompatActivity() {
                 setStroke((1 * resources.displayMetrics.density).toInt(), c.border)
             }
         }
-        listOf(R.id.btnMenu, R.id.btnBack, R.id.btnForward, R.id.btnReload).forEach { findViewById<TextView>(it).setTextColor(c.text) }
+        findViewById<TextView>(R.id.btnMenu).setTextColor(c.text)
+        listOf(R.id.btnBack, R.id.btnForward, R.id.btnReload).forEach {
+            findViewById<TextView>(it).apply {
+                setTextColor(c.text)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(c.surface)
+                    setStroke((1 * resources.displayMetrics.density).toInt(), c.border)
+                }
+            }
+        }
         findViewById<View>(R.id.navBar).setBackgroundColor(c.bg)
         findViewById<android.widget.EditText>(R.id.urlField).apply {
             setTextColor(c.text)
@@ -699,6 +709,7 @@ class BrowserActivity : AppCompatActivity() {
         tabsBar.setBackgroundColor(c.bg)
         findViewById<View>(R.id.tabsDivider).setBackgroundColor(c.border)
         divider.setBackgroundColor(c.bar)
+        findViewById<View>(R.id.popupPanel).setBackgroundColor(c.bg)
         findViewById<View>(R.id.popupHeader).setBackgroundColor(c.surface)
         popupTitle.setTextColor(c.text)
         // Botones de la cabecera como el resto de la app: píldora con borde (Actualizar, con el color de acento)
@@ -736,7 +747,9 @@ class BrowserActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnReload).contentDescription = tt("Recargar", "Reload")
         findViewById<android.widget.EditText>(R.id.urlField).hint = tt("Busca en Google o escribe una dirección", "Search Google or type an address")
         findViewById<TextView>(R.id.btnClosePopup).text = tt("Cerrar", "Close")
-        findViewById<TextView>(R.id.popupTabCpt).text = "Control Panel"
+        findViewById<TextView>(R.id.popupTabCpt).text = "Twitter"
+        findViewById<TextView>(R.id.popupTabUblock).text = "uBlock"
+        findViewById<TextView>(R.id.popupTabYoutube).text = "YouTube"
         val update = findViewById<TextView>(R.id.btnUpdateExt)
         if (update.isEnabled) update.text = tt("Actualizar", "Update")
     }
@@ -1118,12 +1131,12 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun youtubeCpTitle(): String {
         val version = BrowserEngine.youtubeCp?.metaData?.version
-        return if (version.isNullOrEmpty()) "Control Panel for YouTube" else "Control Panel for YouTube · v$version"
+        return if (version.isNullOrEmpty()) "" else "v$version"
     }
 
     private fun ublockTitle(): String {
         val version = BrowserEngine.ublock?.metaData?.version
-        return if (version.isNullOrEmpty()) "uBlock Origin" else "uBlock Origin · v$version"
+        return if (version.isNullOrEmpty()) "" else "v$version"
     }
 
     /** Pestañas del panel (Control Panel / uBlock): la elegida va resaltada con el color de acento. */
@@ -1149,7 +1162,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun optionsTitle(): String {
         val version = ExtensionBridge.extension?.metaData?.version
-        return tt("Ajustes de la extensión", "Extension settings").let { if (version.isNullOrEmpty()) it else "$it · v$version" }
+        return if (version.isNullOrEmpty()) "" else "v$version"
     }
 
     /** Busca una versión nueva de la extensión desde el propio panel de sus ajustes. */

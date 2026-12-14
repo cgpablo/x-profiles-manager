@@ -106,36 +106,42 @@
 
         <TextView
             android:id="@+id/btnBack"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:background="?attr/selectableItemBackground"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:layout_marginEnd="6dp"
             android:contentDescription="Atrás"
             android:gravity="center"
+            android:includeFontPadding="false"
+            android:paddingBottom="4dp"
             android:text="←"
             android:textColor="#E5E7EB"
-            android:textSize="18sp" />
+            android:textSize="15sp" />
 
         <TextView
             android:id="@+id/btnForward"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:background="?attr/selectableItemBackground"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:layout_marginEnd="6dp"
             android:contentDescription="Adelante"
             android:gravity="center"
+            android:includeFontPadding="false"
+            android:paddingBottom="4dp"
             android:text="→"
             android:textColor="#E5E7EB"
-            android:textSize="18sp" />
+            android:textSize="15sp" />
 
         <TextView
             android:id="@+id/btnReload"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:background="?attr/selectableItemBackground"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:layout_marginEnd="6dp"
             android:contentDescription="Recargar"
             android:gravity="center"
+            android:includeFontPadding="false"
+            android:paddingBottom="4dp"
             android:text="↻"
             android:textColor="#E5E7EB"
-            android:textSize="18sp" />
+            android:textSize="15sp" />
 
         <EditText
             android:id="@+id/urlField"
@@ -257,7 +263,7 @@
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:gravity="center"
-                        android:text="Control Panel"
+                        android:text="Twitter"
                         android:textSize="14sp"
                         android:textStyle="bold" />
 
