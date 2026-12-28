@@ -31,6 +31,18 @@ export const EXTENSIONS = {
       url: 'https://addons.mozilla.org/en-US/firefox/addon/control-panel-for-twitter/',
     },
   },
+  // La extensión de YouTube se publica con otro id en cada tienda
+  youtubeControl: {
+    name: 'Control Panel for YouTube',
+    chromium: {
+      id: 'lodcanccmfbpjjpnngindkkmiehimile',
+      url: 'https://chromewebstore.google.com/detail/control-panel-for-youtube/lodcanccmfbpjjpnngindkkmiehimile',
+    },
+    gecko: {
+      id: 'control-panel-for-youtube@jbscript.dev',
+      url: 'https://addons.mozilla.org/en-US/firefox/addon/control-panel-for-youtube/',
+    },
+  },
 };
 
 export type ExtensionKey = keyof typeof EXTENSIONS;
@@ -70,6 +82,7 @@ export function detectInstalledExtensions(profileDataDir: string, engine: Browse
   return {
     ublockOriginLite: isExtensionInstalled(profileDataDir, 'ublockOriginLite', engine),
     twitterControl: isExtensionInstalled(profileDataDir, 'twitterControl', engine),
+    youtubeControl: isExtensionInstalled(profileDataDir, 'youtubeControl', engine),
   };
 }
 

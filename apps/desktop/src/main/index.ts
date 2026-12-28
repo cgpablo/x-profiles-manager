@@ -9,6 +9,7 @@ import { setupIpcHandlers } from './ipc';
 import { chromeLauncher } from './launcher';
 import { embeddedBrowser } from './embedded/embeddedBrowser';
 import { backend } from './backend';
+import { setupAutoUpdate } from './autoUpdate';
 
 // Handle Squirrel events on Windows
 if (process.platform === 'win32') {
@@ -86,6 +87,7 @@ app.on('ready', () => {
   });
   setupIpcHandlers();
   createWindow();
+  setupAutoUpdate();
 });
 
 app.on('window-all-closed', () => {

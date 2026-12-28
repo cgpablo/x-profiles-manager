@@ -154,6 +154,11 @@ class BrowserActivity : AppCompatActivity() {
         findViewById<View>(R.id.popupTabUblock).setOnClickListener { showOptionsPage(1) }
         findViewById<View>(R.id.popupTabYoutube).setOnClickListener { showOptionsPage(2) }
         findViewById<View>(R.id.btnManager).setOnClickListener { finish() }
+        // Post Helper necesita los datos del gestor (viven en su WebView): se vuelve al gestor y se abre allí
+        findViewById<View>(R.id.btnPostHelper).setOnClickListener {
+            ProfileDirectory.requestManagerView("post-helper")
+            finish()
+        }
         findViewById<View>(R.id.btnBack).setOnClickListener { currentSession()?.displayed?.goBack() }
         findViewById<View>(R.id.btnForward).setOnClickListener { currentSession()?.displayed?.goForward() }
         findViewById<View>(R.id.btnReload).setOnClickListener { currentSession()?.displayed?.reload() }
@@ -676,8 +681,8 @@ class BrowserActivity : AppCompatActivity() {
         val c = palette
         findViewById<View>(R.id.browserRoot).setBackgroundColor(c.bg)
         findViewById<View>(R.id.topBar).setBackgroundColor(c.bar)
-        findViewById<TextView>(R.id.btnManager).apply {
-            setTextColor(c.text)
+        findViewById<android.widget.ImageView>(R.id.btnManager).apply {
+            setColorFilter(c.text)
             background = GradientDrawable().apply {
                 cornerRadius = 14 * resources.displayMetrics.density
                 setColor(c.surface)
@@ -706,6 +711,7 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
         findViewById<android.widget.ImageView>(R.id.btnPanel).setColorFilter(c.text)
+        findViewById<android.widget.ImageView>(R.id.btnPostHelper).setColorFilter(c.text)
         tabsBar.setBackgroundColor(c.bg)
         findViewById<View>(R.id.tabsDivider).setBackgroundColor(c.border)
         divider.setBackgroundColor(c.bar)
@@ -740,8 +746,9 @@ class BrowserActivity : AppCompatActivity() {
 
     /** Textos de los controles del layout, en el idioma de la app. */
     private fun applyStrings() {
-        findViewById<TextView>(R.id.btnManager).text = tt("‹ Gestor", "‹ Manager")
+        findViewById<View>(R.id.btnManager).contentDescription = tt("Volver al gestor", "Back to the manager")
         findViewById<View>(R.id.btnPanel).contentDescription = tt("Panel de perfiles", "Profiles panel")
+        findViewById<View>(R.id.btnPostHelper).contentDescription = tt("Asistente de posts", "Post Helper")
         findViewById<View>(R.id.btnBack).contentDescription = tt("Atrás", "Back")
         findViewById<View>(R.id.btnForward).contentDescription = tt("Adelante", "Forward")
         findViewById<View>(R.id.btnReload).contentDescription = tt("Recargar", "Reload")

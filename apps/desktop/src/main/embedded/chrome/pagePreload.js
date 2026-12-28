@@ -15,5 +15,24 @@ webFrame.executeJavaScript(`(() => {
       Object.defineProperty(Navigator.prototype, name, { value: noop, configurable: true, writable: true });
     } catch (e) {}
   }
+  // X ofrece llaves de acceso (passkeys) al iniciar sesión y en Windows eso abre el diálogo de "Seguridad de Windows".
+  // Sin WebAuthn disponible, X sigue con usuario y contraseña
+  try {
+    Object.defineProperty(window, 'PublicKeyCredential', { value: undefined, configurable: true, writable: true });
+  } catch (e) {}
+  for (const method of ['get', 'create']) {
+    const original = CredentialsContainer.prototype[method];
+    if (typeof original !== 'function') continue;
+    try {
+      Object.defineProperty(CredentialsContainer.prototype, method, {
+        configurable: true,
+        writable: true,
+        value: function (options) {
+          if (options && options.publicKey) return Promise.reject(new DOMException('The operation is not allowed.', 'NotAllowedError'));
+          return original.apply(this, arguments);
+        },
+      });
+    } catch (e) {}
+  }
 })()`);
 }

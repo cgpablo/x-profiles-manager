@@ -38,7 +38,6 @@
    - **Windows Focus Method** selector (Windows only):
      - `auto` (default): Try standard → fallback to workaround
      - `workaround`: Always use open/close tab method
-   - **Debug Mode**: Verbose console logging
 
 #### Technical Details
 

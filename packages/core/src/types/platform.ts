@@ -127,6 +127,11 @@ export interface PlatformAPI {
   system: {
     getInfo: () => Promise<any>;
     clearAllData: () => Promise<boolean>;
+    /**
+     * Solo Android: descarga el APK y lo instala sobre la app actual. `onProgress` recibe 0-100.
+     * Se rechaza con `needs-permission` si hay que permitir antes "instalar apps desconocidas".
+     */
+    installUpdate?: (url: string, onProgress?: (percent: number) => void) => Promise<void>;
     selectFile: () => Promise<string>;
     selectDirectory: () => Promise<string>;
     /** Desktop: abre la carpeta donde el navegador integrado guarda los datos de los perfiles. */

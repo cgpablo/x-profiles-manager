@@ -85,7 +85,8 @@ class ProfileBrowserPlugin : Plugin() {
                 o.optString("username").takeIf { it.isNotEmpty() },
                 o.optString("password").takeIf { it.isNotEmpty() },
                 o.optString("pin").takeIf { it.isNotEmpty() },
-                o.optString("label").takeIf { it.isNotEmpty() } ?: "active"
+                o.optString("label").takeIf { it.isNotEmpty() } ?: "active",
+                o.optJSONObject("fcInfo")?.toString()
             )
         }
         val folderArray = call.getArray("folders") ?: JSArray()
@@ -105,7 +106,11 @@ class ProfileBrowserPlugin : Plugin() {
             if (!url.startsWith("http://") && !url.startsWith("https://")) return@mapNotNull null
             com.xprofilesmanager.app.browser.ProfileDirectory.Link(o.getString("id"), o.optString("label"), url)
         }
-        activity.runOnUiThread { com.xprofilesmanager.app.browser.ProfileDirectory.set(list, folders, links) }
+        val twitterSource = call.getString("twitterExtensionSource")
+        activity.runOnUiThread {
+            com.xprofilesmanager.app.browser.ProfileDirectory.set(list, folders, links)
+            com.xprofilesmanager.app.browser.BrowserEngine.setTwitterSource(context, twitterSource)
+        }
         call.resolve()
     }
 
@@ -142,6 +147,34 @@ class ProfileBrowserPlugin : Plugin() {
         val counts = JSObject()
         SessionRegistry.all().filter { it.notificationsSettled() }.forEach { counts.put(it.profileId, it.notifications()) }
         call.resolve(JSObject().put("counts", counts))
+    }
+
+    /** Etiquetas cambiadas desde el menú del panel del navegador, para que el gestor las guarde. */
+    @PluginMethod
+    fun takeLabelChanges(call: PluginCall) {
+        val changes = JSArray()
+        com.xprofilesmanager.app.browser.ProfileDirectory.takePendingLabels().forEach { (id, label) ->
+            changes.put(JSObject().put("profileId", id).put("label", label))
+        }
+        call.resolve(JSObject().put("changes", changes))
+    }
+
+    /** Perfiles movidos de carpeta desde el menú del panel del navegador, para que el gestor los guarde. */
+    @PluginMethod
+    fun takeFolderChanges(call: PluginCall) {
+        val changes = JSArray()
+        com.xprofilesmanager.app.browser.ProfileDirectory.takePendingFolders().forEach { (id, folderId) ->
+            changes.put(JSObject().put("profileId", id).put("folderId", folderId))
+        }
+        call.resolve(JSObject().put("changes", changes))
+    }
+
+    /** Vista que el navegador ha pedido abrir en el gestor (una sola vez). */
+    @PluginMethod
+    fun takeRequestedView(call: PluginCall) {
+        val result = JSObject()
+        com.xprofilesmanager.app.browser.ProfileDirectory.takeRequestedView()?.let { result.put("view", it) }
+        call.resolve(result)
     }
 
     @PluginMethod

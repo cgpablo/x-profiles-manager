@@ -10,14 +10,14 @@
 
   const STRINGS = {
     en: {
-      manager: '‹ Manager', managerTip: 'Back to the manager', panelTip: 'Profiles panel', menuTip: 'Menu',
+      managerTip: 'Back to the manager', postHelper: 'Post Helper', panelTip: 'Profiles panel', menuTip: 'Menu',
       newTab: 'New tab', back: 'Back', forward: 'Forward', reload: 'Reload', stop: 'Stop',
       url: 'Search Google or type an address', search: 'Search profiles', favorites: 'Favorites',
       none: 'No profiles', noLinks: 'No links', miniClose: 'Close player', miniWindow: 'Open in a window', miniFull: 'Full screen', closeProfile: 'Close profile', folders: 'Folders', profiles: 'Profiles', links: 'External links', clear: 'Clear search',
       mainTab: 'Main', closeTab: 'Close tab', closeAll: 'Close actives', collapseAll: 'Collapse all folders', expandAll: 'Expand all folders', sortAz: 'Sort A→Z', sortedAsc: 'Sorted A→Z (click for Z→A)', sortedDesc: 'Sorted Z→A (click to reset)', labels: 'Labels', showLabels: 'Show profiles & folders', active: 'Active', inactive: 'Inactive', newTabLabel: 'NEW TAB', newTabHint: 'Address or search', cancel: 'Cancel', open: 'Open',
     },
     es: {
-      manager: '‹ Gestor', managerTip: 'Volver al gestor', panelTip: 'Panel de perfiles', menuTip: 'Menú',
+      managerTip: 'Volver al gestor', postHelper: 'Asistente de posts', panelTip: 'Panel de perfiles', menuTip: 'Menú',
       newTab: 'Pestaña nueva', back: 'Atrás', forward: 'Adelante', reload: 'Recargar', stop: 'Detener',
       url: 'Busca en Google o escribe una dirección', search: 'Buscar perfiles', favorites: 'Favoritos',
       none: 'Sin perfiles', noLinks: 'Sin enlaces', miniClose: 'Cerrar reproductor', miniWindow: 'Abrir en una ventana', miniFull: 'Pantalla completa', closeProfile: 'Cerrar perfil', folders: 'Carpetas', profiles: 'Perfiles', links: 'Enlaces externos', clear: 'Borrar búsqueda',
@@ -27,9 +27,9 @@
   let tr = STRINGS.en;
 
   function applyStrings() {
-    $('btnManager').textContent = tr.manager;
     $('btnManager').title = tr.managerTip;
     $('btnPanel').title = tr.panelTip;
+    $('btnPostHelper').title = tr.postHelper;
     $('btnMenu').title = tr.menuTip;
     $('btnNewTab').title = tr.newTab;
     $('btnBack').title = tr.back;
@@ -204,6 +204,7 @@
     const hasProfile = !!state.currentProfileId;
     $('btnNewTab').disabled = !hasProfile;
     $('btnMenu').disabled = !hasProfile;
+    $('btnPostHelper').hidden = state.showPostHelper === false;
   }
 
   function profileRow(profile) {
@@ -216,6 +217,10 @@
     if (profile.starred) row.append(el('span', 'star', '★'));
     if (profile.active) row.append(el('span', 'live'));
     row.onclick = () => api.send(profile.active ? 'switchProfile' : 'launchProfile', profile.id);
+    row.oncontextmenu = (event) => {
+      event.preventDefault();
+      api.send('profileMenu', { id: profile.id, x: event.clientX, y: event.clientY });
+    };
     return row;
   }
 
@@ -355,6 +360,7 @@
   });
 
   $('btnManager').onclick = () => api.send('manager');
+  $('btnPostHelper').onclick = () => api.send('postHelper');
   $('btnMenu').onclick = () => api.send('menu');
   $('btnNewTab').onclick = () => {
     if (newTabLongPressed) {

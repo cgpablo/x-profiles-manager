@@ -2,7 +2,8 @@
  * ProfileLabelFilterButton - Botón de la cabecera que permite elegir qué etiquetas de perfil se muestran
  */
 
-import React, { useContext, useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Tag } from 'reicon-react';
 import type { ProfileLabel } from '@xpm/core';
 import { LABEL_FACE, PROFILE_LABELS, ProfileLabelFilterContext, labelOf } from '../profileLabels';
@@ -22,11 +23,31 @@ export default function ProfileLabelFilterButton({ profiles, scope }: ProfileLab
   const visibleLabels = labelsFor(scope);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+
+  // El menú va en un portal (fuera de la cabecera, que recorta su contenido): se coloca bajo el botón
+  useLayoutEffect(() => {
+    if (!open) return;
+    const update = () => {
+      const rect = buttonRef.current?.getBoundingClientRect();
+      if (rect) setPos({ top: rect.bottom + 6, right: window.innerWidth - rect.right });
+    };
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, true);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: MouseEvent | TouchEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
@@ -54,6 +75,7 @@ export default function ProfileLabelFilterButton({ profiles, scope }: ProfileLab
   return (
     <div className="plf-root" ref={rootRef}>
       <button
+        ref={buttonRef}
         type="button"
         className={`panel-header-btn${customized || open ? ' active' : ''}`}
         onClick={() => setOpen((value) => !value)}
@@ -63,8 +85,8 @@ export default function ProfileLabelFilterButton({ profiles, scope }: ProfileLab
       >
         <Tag size={14} weight="Outline" />
       </button>
-      {open && (
-        <div className="plf-menu" role="menu">
+      {open && pos && createPortal(
+        <div className="plf-menu" role="menu" ref={menuRef} style={{ top: pos.top, right: pos.right }}>
           <div className="plf-title">{t('Show profiles & folders')}</div>
           {PROFILE_LABELS.map(({ id, name }) => (
             <label key={id} className="plf-option">
@@ -76,7 +98,8 @@ export default function ProfileLabelFilterButton({ profiles, scope }: ProfileLab
               </span>
             </label>
           ))}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

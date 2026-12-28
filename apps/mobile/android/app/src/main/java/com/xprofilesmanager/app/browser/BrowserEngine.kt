@@ -16,6 +16,9 @@ object BrowserEngine {
     private const val CONTROL_PANEL_ID = "{5cce4ab5-3d47-41b9-af5e-8203eea05245}"
     private const val CONTROL_PANEL_XPI =
         "https://addons.mozilla.org/firefox/downloads/latest/control-panel-for-twitter/latest.xpi"
+    // Fork de Control Panel for Twitter empaquetado en la APK (assets/control-panel-fork), ver scripts/bundle-twitter-fork.sh
+    private const val FORK_URI = "resource://android/assets/control-panel-fork/"
+    private const val FORK_ID = "control-panel-for-twitter-fork@xprofiles.local"
     private const val UBLOCK_ID = "uBlock0@raymondhill.net"
     private const val UBLOCK_XPI = "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"
     private const val YOUTUBE_CP_ID = "control-panel-for-youtube@jbscript.dev"
@@ -23,10 +26,58 @@ object BrowserEngine {
 
     private const val PREFS = "extension_updates"
     private const val KEY_LAST_CHECK = "last_check"
+    private const val KEY_USE_FORK = "twitter_use_fork"
     private const val UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000L
 
     private var runtime: GeckoRuntime? = null
     private var appContext: Context? = null
+
+    /** Control Panel for Twitter de AMO y el fork integrado: solo uno está activo a la vez (el elegido en los ajustes). */
+    private var official: WebExtension? = null
+    private var fork: WebExtension? = null
+    private var useFork = false
+
+    /** `official` o `fork`, como llega de los ajustes. Si cambia, se activa la extensión elegida y se desactiva la otra. */
+    fun setTwitterSource(context: Context, source: String?) {
+        val wantFork = source == "fork"
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (wantFork == prefs.getBoolean(KEY_USE_FORK, false)) return
+        useFork = wantFork
+        prefs.edit().putBoolean(KEY_USE_FORK, wantFork).apply()
+        applyTwitterSource()
+    }
+
+    private fun applyTwitterSource() {
+        val controller = runtime?.webExtensionController ?: return
+        val src = WebExtensionController.EnableSource.APP
+        if (useFork) {
+            controller.ensureBuiltIn(FORK_URI, FORK_ID).accept(
+                { ext ->
+                    if (ext == null) { Log.e(TAG, "Control Panel fork not available"); return@accept }
+                    fork = ext
+                    // Solo se apaga la oficial cuando el fork ya está listo: si falla, sigue funcionando la oficial
+                    official?.let { controller.disable(it, src) }
+                    controller.enable(ext, src).accept(
+                        { enabled -> ExtensionBridge.bind(enabled ?: ext) },
+                        { err -> Log.e(TAG, "Control Panel fork enable failed", err) }
+                    )
+                },
+                { err -> Log.e(TAG, "Control Panel fork install failed (is it bundled in the APK?)", err) }
+            )
+        } else {
+            fork?.let { controller.disable(it, src) }
+            val ext = official ?: return
+            controller.enable(ext, src).accept(
+                { enabled -> ExtensionBridge.bind(enabled ?: ext) },
+                { err -> Log.e(TAG, "Control Panel enable failed", err) }
+            )
+        }
+    }
+
+    private fun officialReady(ext: WebExtension) {
+        official = ext
+        if (useFork) applyTwitterSource() else ExtensionBridge.bind(ext)
+    }
 
     /**
      * GeckoView no actualiza las extensiones por su cuenta: hay que pedirlo. Se hace al arrancar el motor, como
@@ -34,7 +85,9 @@ object BrowserEngine {
      */
     fun checkForUpdate(force: Boolean, onDone: ((String?) -> Unit)? = null) {
         val controller = runtime?.webExtensionController
-        val ext = ExtensionBridge.extension
+        // El fork va dentro de la APK: se actualiza con la app, no desde AMO
+        if (useFork) { onDone?.invoke(ExtensionBridge.extension?.metaData?.version); return }
+        val ext = official ?: ExtensionBridge.extension
         val prefs = appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (controller == null || ext == null || prefs == null) { onDone?.invoke(null); return }
         val now = System.currentTimeMillis()
@@ -52,7 +105,7 @@ object BrowserEngine {
                 controller.list().accept(
                     { all ->
                         val fresh = all?.firstOrNull { it.id == CONTROL_PANEL_ID } ?: updated
-                        ExtensionBridge.bind(fresh)
+                        officialReady(fresh)
                         Log.i(TAG, "Control Panel update check: ${fresh.metaData.version}, updated=true")
                         onDone?.invoke(fresh.metaData.version)
                     },
@@ -126,6 +179,7 @@ object BrowserEngine {
     fun runtime(context: Context): GeckoRuntime {
         runtime?.let { return it }
         appContext = context.applicationContext
+        useFork = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_USE_FORK, false)
         val created = GeckoRuntime.create(context.applicationContext)
         runtime = created
         setUpExtensions(created.webExtensionController)
@@ -203,7 +257,7 @@ object BrowserEngine {
                 }
                 val installed = list?.firstOrNull { it.id == CONTROL_PANEL_ID }
                 if (installed != null) {
-                    ExtensionBridge.bind(installed)
+                    officialReady(installed)
                     checkForUpdate(force = false)
                 } else {
                     Log.i(TAG, "installing Control Panel for Twitter")
@@ -213,7 +267,7 @@ object BrowserEngine {
                             controller.list().accept(
                                 { all ->
                                     val ext = all?.firstOrNull { it.id == CONTROL_PANEL_ID } ?: installedNow
-                                    ext?.let { ExtensionBridge.bind(it) }
+                                    ext?.let { officialReady(it) }
                                 },
                                 { err -> Log.e(TAG, "extension list failed after install", err) }
                             )

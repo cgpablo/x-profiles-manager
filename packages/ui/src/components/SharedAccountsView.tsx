@@ -35,7 +35,6 @@ interface SharedAccountsViewProps {
   showMailManager?: boolean;
   showCharacterHub?: boolean;
   showDashboard?: boolean;
-  showDirectory?: boolean;
   onToggleAllFolders?: (expand: boolean) => void;
   onFoldersChange?: () => void;
   /** Whether this view is the one currently shown (kept mounted otherwise to avoid sidebar flicker). */

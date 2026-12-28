@@ -109,6 +109,7 @@ export interface BrowserProfile {
   installedExtensions?: {
     ublockOriginLite?: boolean;
     twitterControl?: boolean;
+    youtubeControl?: boolean;
   };
   extensionsPromptShown?: boolean; // Flag: have we already shown the extension setup prompt?
   /** Perfil que otra persona ha compartido contigo: solo lectura, caduca y no se sincroniza como tuyo */
@@ -151,13 +152,15 @@ export interface AppSettings {
   platformPreferences?: {
     language?: 'en' | 'es'; // UI language (default 'en')
     enableFocusWindows?: boolean; // Enable/disable focus window feature
-    developerMode?: boolean; // Show developer options (focus method selector, debug mode)
+    developerMode?: boolean; // Show developer options (focus method selector)
     focusMethodWindows?: 'auto' | 'winapi' | 'cdp'; // Windows: which method to use
-    debugMode?: boolean; // Enable extra logging
     extensionsConfig?: {
       ublockOriginLite?: boolean;
       twitterControl?: boolean;
+      youtubeControl?: boolean;
     };
+    /** Navegador integrado: qué Control Panel for Twitter se carga (por defecto, el oficial) */
+    twitterExtensionSource?: 'official' | 'fork';
     showPasswordManager?: boolean; // Show Password Manager in sidebar
     showMailManager?: boolean; // Show Mail Manager in sidebar
     showSharedAccounts?: boolean; // Show Shared Accounts in sidebar (default true)
@@ -168,7 +171,6 @@ export interface AppSettings {
     showPostHelper?: boolean; // Show Post Helper in sidebar (default true)
     sidebarOrder?: string[]; // Order of the sidebar items (see ui/src/sidebarLayout.ts)
     labelFilters?: Record<string, ProfileLabel[]>; // Etiquetas visibles por carpeta/vista (sin entrada: solo activas)
-    showDirectory?: boolean; // Show "open directory" button on profile cards (requires developerMode)
     controlPanelConfig?: ControlPanelConfig; // Configuración de Control Panel for Twitter (se sincroniza con la cuenta)
     youtubeConfig?: ControlPanelConfig; // Configuración de la extensión de YouTube (se sincroniza con la cuenta)
   };

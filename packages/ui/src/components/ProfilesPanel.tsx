@@ -33,7 +33,6 @@ interface ProfilesPanelProps {
   /** En la búsqueda, mostrar solo este perfil (clic en un perfil de la barra lateral). */
   onlyProfileId?: string | null;
   showAddCard?: boolean;
-  showDirectory?: boolean;
 }
 
 export default function ProfilesPanel({
@@ -57,7 +56,6 @@ export default function ProfilesPanel({
   searchQuery = '',
   onlyProfileId = null,
   showAddCard = true,
-  showDirectory = false,
 }: ProfilesPanelProps) {
   const t = useT();
   // Group profiles by folder
@@ -177,7 +175,6 @@ export default function ProfilesPanel({
                      folders={folders}
                        onMoveToFolder={onMoveProfileToFolder ? (folderId) => onMoveProfileToFolder(profile.id, folderId) : undefined}
                          onSelect={onSelectProfile ? () => onSelectProfile(profile) : undefined}
-                         showDirectory={showDirectory}
                        />
                  ))}
                  {showAddCard && selectedFolderId !== '__online__' && selectedFolderId !== '__search__' && selectedFolderId !== '__starred__' && selectedFolderId !== 'shared' && (
@@ -223,7 +220,6 @@ export default function ProfilesPanel({
                        folders={folders}
                        onMoveToFolder={onMoveProfileToFolder ? (folderId) => onMoveProfileToFolder(profile.id, folderId) : undefined}
                        onSelect={onSelectProfile ? () => onSelectProfile(profile) : undefined}
-                       showDirectory={showDirectory}
                       />
                    ))}
                    {showAddCard && group.id !== 'shared' && (
@@ -269,7 +265,6 @@ export default function ProfilesPanel({
                          folders={folders}
                          onMoveToFolder={onMoveProfileToFolder ? (folderId) => onMoveProfileToFolder(profile.id, folderId) : undefined}
                          onSelect={onSelectProfile ? () => onSelectProfile(profile) : undefined}
-                         showDirectory={showDirectory}
                        />
                      ))}
                      {showAddCard && (

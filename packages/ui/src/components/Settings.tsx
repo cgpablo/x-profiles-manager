@@ -513,7 +513,7 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
             <h3>{t('About')}</h3>
             <div className="info-item">
               <strong>{t('App Version')}</strong>
-              <span>4.1.0</span>
+              <span>4.2.1</span>
             </div>
             <div className="info-item">
               <strong>{t('Updates')}</strong>
@@ -932,116 +932,64 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
               </>
             )}
 
-            {settings.platformPreferences?.developerMode && (
+            {settings.platformPreferences?.developerMode && (settings.browserMode === 'embedded' || caps.browserView) && (
               <div className="setting-item">
-                <label>{t('Debug Mode')}</label>
-                <div className="checkbox-group">
-                  <input
-                    type="checkbox"
-                    id="debugMode"
-                    checked={settings.platformPreferences?.debugMode || false}
-                    onChange={(e) => {
-                      const prefs = settings.platformPreferences || {};
-                      const newSettings = {
-                        ...settings,
-                        platformPreferences: {
-                          ...prefs,
-                          debugMode: e.target.checked,
-                        },
-                      };
-                      setSettings(newSettings);
-                    }}
-                  />
-                  <label htmlFor="debugMode" style={{ marginLeft: '8px' }}>
-                    {t('Enable verbose logging in console')}
-                  </label>
-                </div>
-                <small>{t('Useful for troubleshooting focus and process issues')}</small>
+                <label htmlFor="twitterExtensionSource">{t('Control Panel for Twitter version')}</label>
+                <select
+                  id="twitterExtensionSource"
+                  className="input-field"
+                  value={settings.platformPreferences?.twitterExtensionSource === 'fork' ? 'fork' : 'official'}
+                  onChange={(e) => {
+                    setSettings({
+                      ...settings,
+                      platformPreferences: {
+                        ...(settings.platformPreferences || {}),
+                        twitterExtensionSource: e.target.value === 'fork' ? 'fork' : 'official',
+                      },
+                    });
+                  }}
+                >
+                  <option value="official">{t('Official (Chrome Web Store)')}</option>
+                  <option value="fork">{t('Fork (with extra fixes)')}</option>
+                </select>
+                <small>{t('Applies to profiles opened from now on. Close and reopen a profile to switch its extension.')}</small>
               </div>
-             )}
+            )}
 
-            {settings.platformPreferences?.developerMode && (
-              <div className="setting-item">
-                <label>{t('Show Directory Button')}</label>
-                <div className="checkbox-group">
-                  <input
-                    type="checkbox"
-                    id="showDirectory"
-                    checked={settings.platformPreferences?.showDirectory || false}
-                    onChange={(e) => {
-                      const prefs = settings.platformPreferences || {};
-                      setSettings({
-                        ...settings,
-                        platformPreferences: {
-                          ...prefs,
-                          showDirectory: e.target.checked,
-                        },
-                      });
-                    }}
-                  />
-                  <label htmlFor="showDirectory" style={{ marginLeft: '8px' }}>
-                    {t('Show profile directory button on cards')}
-                  </label>
-                </div>
-                <small>{t('Adds a button to open the profile folder in Finder / Explorer')}</small>
-              </div>
-             )}
-
-            {settings.platformPreferences?.developerMode && (
+            {settings.platformPreferences?.developerMode && settings.browserMode !== 'embedded' && !caps.browserView && (
               <div className="setting-item">
                 <label>{t('Extensions Manager')}</label>
                 <small style={{ display: 'block', marginBottom: '8px' }}>
                   {t('Auto-open extension store pages on first profile launch when not installed')}
                 </small>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  <div className="checkbox-group">
-                    <input
-                      type="checkbox"
-                      id="extUblock"
-                      checked={settings.platformPreferences?.extensionsConfig?.ublockOriginLite || false}
-                      onChange={(e) => {
-                        const prefs = settings.platformPreferences || {};
-                        const extConfig = prefs.extensionsConfig || {};
-                        setSettings({
-                          ...settings,
-                          platformPreferences: {
-                            ...prefs,
-                            extensionsConfig: {
-                              ...extConfig,
-                              ublockOriginLite: e.target.checked,
+                  {([
+                    ['ublockOriginLite', 'extUblock', 'uBlock Origin Lite'],
+                    ['twitterControl', 'extTwitterControl', 'Control Panel for Twitter'],
+                    ['youtubeControl', 'extYoutubeControl', 'Control Panel for YouTube'],
+                  ] as const).map(([key, id, label]) => (
+                    <div className="checkbox-group" key={key}>
+                      <input
+                        type="checkbox"
+                        id={id}
+                        checked={settings.platformPreferences?.extensionsConfig?.[key] || false}
+                        onChange={(e) => {
+                          const prefs = settings.platformPreferences || {};
+                          setSettings({
+                            ...settings,
+                            platformPreferences: {
+                              ...prefs,
+                              extensionsConfig: {
+                                ...(prefs.extensionsConfig || {}),
+                                [key]: e.target.checked,
+                              },
                             },
-                          },
-                        });
-                      }}
-                    />
-                    <label htmlFor="extUblock">
-                      uBlock Origin Lite
-                    </label>
-                  </div>
-                  <div className="checkbox-group">
-                    <input
-                      type="checkbox"
-                      id="extTwitterControl"
-                      checked={settings.platformPreferences?.extensionsConfig?.twitterControl || false}
-                      onChange={(e) => {
-                        const prefs = settings.platformPreferences || {};
-                        const extConfig = prefs.extensionsConfig || {};
-                        setSettings({
-                          ...settings,
-                          platformPreferences: {
-                            ...prefs,
-                            extensionsConfig: {
-                              ...extConfig,
-                              twitterControl: e.target.checked,
-                            },
-                          },
-                        });
-                      }}
-                    />
-                    <label htmlFor="extTwitterControl">
-                      Control Panel for Twitter
-                    </label>
-                  </div>
+                          });
+                        }}
+                      />
+                      <label htmlFor={id}>{label}</label>
+                    </div>
+                  ))}
                 </div>
                 <small>
                   {(settings.browserEngine || 'chromium') === 'chromium'

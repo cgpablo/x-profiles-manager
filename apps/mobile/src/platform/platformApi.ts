@@ -1,6 +1,7 @@
 import { UserFacingError } from '@xpm/core';
 import type { Backend, PlatformAPI, PlatformCapabilities } from '@xpm/core';
 import { App } from '@capacitor/app';
+import { installUpdate } from './appUpdater';
 import { createMobileAuth } from './auth';
 import { createMobileSecureStore } from './secureStore';
 import type { MobileFiles } from './files';
@@ -118,6 +119,7 @@ export function createMobilePlatformApi(backend: Backend, files: MobileFiles): P
         appVersion: await App.getInfo().then((info) => info.version, () => undefined),
       }),
       clearAllData: () => bool(() => backend.system.clearAllData()),
+      installUpdate,
       selectFile: unsupported('Seleccionar un ejecutable'),
       selectDirectory: unsupported('Seleccionar un directorio'),
     },

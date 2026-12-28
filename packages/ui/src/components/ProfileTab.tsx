@@ -41,7 +41,6 @@ interface ProfileTabProps {
   onDrop?: (e: React.DragEvent) => void;
   onDragEnd?: (e: React.DragEvent) => void;
   disableContextMenu?: boolean;
-  showDirectory?: boolean;
 }
 
 export default function ProfileTab({
@@ -66,7 +65,6 @@ export default function ProfileTab({
   onDrop,
   onDragEnd,
   disableContextMenu = false,
-  showDirectory = false,
 }: ProfileTabProps) {
   const t = useT();
   const caps = useCapabilities();
@@ -559,7 +557,6 @@ export default function ProfileTab({
                        <Trash size={14} />
                      </button>
                    </Tooltip>
-                   {showDirectory && (
                     <Tooltip text={t('Open profile folder')} position="top">
                       <button
                         className="action-btn dir-btn"
@@ -571,7 +568,6 @@ export default function ProfileTab({
                          <Gear size={14} />
                        </button>
                     </Tooltip>
-                  )}
                 </div>
                 )}
 

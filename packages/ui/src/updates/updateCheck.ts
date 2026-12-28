@@ -53,7 +53,9 @@ const ASSET_PATTERNS: Partial<Record<PlatformId, RegExp>> = {
 
 export function pickAsset(assets: GithubAsset[] | undefined, platform: PlatformId): GithubAsset | null {
   const pattern = ASSET_PATTERNS[platform];
-  return (pattern && assets?.find((asset) => pattern.test(asset.name))) || null;
+  if (!pattern || !assets) return null;
+  const matches = assets.filter((asset) => pattern.test(asset.name));
+  return matches.find((asset) => !/setup/i.test(asset.name)) ?? matches[0] ?? null;
 }
 
 /** La release más reciente si es posterior a `current`; `null` si ya se tiene la última. Lanza si no se puede consultar. */

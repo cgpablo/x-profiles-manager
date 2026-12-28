@@ -1,0 +1,44 @@
+/* Post Helper como modal del navegador: la vista ocupa toda la ventana y la tarjeta queda centrada */
+html:has(.phm-backdrop),
+body:has(.phm-backdrop) {
+  background: transparent;
+}
+
+.phm-backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.phm-card {
+  display: flex;
+  width: min(1100px, 100%);
+  height: min(760px, 100%);
+  background: var(--bg-dark);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.ph-modal-close {
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ph-modal-close:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}

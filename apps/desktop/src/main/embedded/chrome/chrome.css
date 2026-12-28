@@ -182,7 +182,7 @@ button:disabled { opacity: 0.35; cursor: default; }
 #searchRow { display: flex; align-items: center; gap: 8px; }
 #searchRow .nav-search { flex: 1 1 0; min-width: 0; }
 #dashGroup { display: flex; align-items: center; gap: 4px; flex: none; }
-#dashGroup .pill { width: 24px; height: 28px; padding: 0; flex: none; display: flex; align-items: center; justify-content: center; line-height: 1; }
+#dashGroup .pill { width: 28px; height: 28px; padding: 0; flex: none; display: flex; align-items: center; justify-content: center; line-height: 1; }
 #dashCount { min-width: 14px; text-align: center; flex: none; }
 #labelMenu {
   position: absolute;
@@ -268,18 +268,25 @@ button:disabled { opacity: 0.35; cursor: default; }
 .nav-search-clear:hover { color: var(--text); }
 #list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-gutter: stable; }
 
-.folder { margin-bottom: 4px; }
+.folder { margin-bottom: 6px; }
+/* Fila de carpeta: la misma píldora con borde que en la barra lateral de Android */
 .folder-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 6px;
-  color: var(--muted);
-  font-weight: 600;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 10px;
+  box-sizing: border-box;
+  color: var(--text);
+  background: var(--bar);
+  border: 1px solid var(--border);
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: 20px;
 }
-.folder-head:hover { background: var(--bar); }
+.folder-head:hover { background: var(--surface); }
+.folder-head > span:first-child { color: var(--muted); width: 14px; text-align: center; }
+.folder-head .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.folder .profile { margin-left: 16px; }
 .folder-head .folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Contador de perfiles: el mismo cuadrado que en la barra lateral de la app */
 .folder-head .count {
@@ -290,7 +297,7 @@ button:disabled { opacity: 0.35; cursor: default; }
   justify-content: center;
   flex: none;
   border-radius: 3px;
-  background: var(--bar);
+  background: var(--surface);
   color: var(--muted);
   font-size: 12px;
   font-weight: 500;
@@ -380,4 +387,5 @@ body.mini-open #panel { bottom: var(--mini-h); }
 #miniTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #miniBar .pill { height: 28px; width: 28px; flex: none; padding: 0; }
 .tab .pin-icon { width: 13px; height: 13px; fill: currentColor; flex: none; }
-.folder-head:hover .count { background: var(--surface); }
+.folder-head:hover .count { background: var(--bar); }
+#btnManager { color: var(--text); }

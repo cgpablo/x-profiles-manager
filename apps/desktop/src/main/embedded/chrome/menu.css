@@ -33,4 +33,33 @@ html, body {
   cursor: pointer;
 }
 .item:hover, .item:focus-visible { background: var(--surface); outline: none; }
-.item svg { flex: none; width: 18px; height: 18px; fill: currentColor; }
+.item svg { flex: none; width: 18px; height: 18px; }
+.item .face { flex: none; width: 18px; font-weight: 700; text-align: center; }
+.item .arrow { margin-left: auto; color: var(--muted); }
+.item.sub { padding-left: 30px; }
+.item.current { color: var(--primary); font-weight: 600; }
+
+/* Sección plegable (Move to): como el menú contextual del gestor */
+.divider { height: 1px; margin: 4px 0; background: var(--border); }
+.section {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+.section:hover { color: var(--text); }
+.section .chevron { flex: none; width: 12px; height: 12px; transform: rotate(-90deg); transition: transform 0.2s; }
+.section .chevron.open { transform: none; }
+.section-items { max-height: 165px; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }

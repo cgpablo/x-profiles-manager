@@ -1,6 +1,6 @@
 import { registerPlugin } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
-import type { PostImage } from '@xpm/core';
+import type { FCCharacterInfo, PostImage } from '@xpm/core';
 
 interface ProfileInfo {
   profileId: string;
@@ -21,6 +21,12 @@ export interface ProfileBrowserPlugin {
   getActive(): Promise<{ profileIds: string[] }>;
   /** Notificaciones pendientes (el número del título de X) de los perfiles abiertos con una página de X cargada. */
   getNotifications(): Promise<{ counts: Record<string, number> }>;
+  /** Etiquetas que se han cambiado desde el panel del navegador y aún no se han guardado */
+  /** Vista del gestor que el navegador ha pedido abrir (p. ej. el Post Helper), una sola vez */
+  takeRequestedView(): Promise<{ view?: string }>;
+  takeLabelChanges(): Promise<{ changes: Array<{ profileId: string; label: string }> }>;
+  /** Perfiles movidos de carpeta desde el panel del navegador y aún no guardados */
+  takeFolderChanges(): Promise<{ changes: Array<{ profileId: string; folderId: string }> }>;
   syncProfiles(options: {
     profiles: Array<{
       id: string;
@@ -33,6 +39,8 @@ export interface ProfileBrowserPlugin {
       folderId?: string;
       /** Etiqueta del perfil: active (por defecto) o inactive */
       label?: string;
+      /** Datos del personaje, para el menú del perfil en el panel */
+      fcInfo?: FCCharacterInfo;
       /** Solo en memoria nativa */
       username?: string;
       password?: string;
@@ -41,6 +49,8 @@ export interface ProfileBrowserPlugin {
     folders: Array<{ id: string; name: string; color?: string; label?: string }>;
     /** Enlaces externos del gestor (solo los visibles) */
     links?: Array<{ id: string; label: string; url: string }>;
+    /** Control Panel for Twitter que debe estar activo: el de AMO o el fork empaquetado en la APK */
+    twitterExtensionSource?: 'official' | 'fork';
   }): Promise<void>;
   updateProfile(options: ProfileInfo): Promise<void>;
   isLoggedIn(options: { profileId: string }): Promise<{ value: boolean }>;

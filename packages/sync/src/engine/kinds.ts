@@ -358,7 +358,6 @@ const userSettings: Kind = {
           show_character_hub: !!pp.showCharacterHub,
           show_dashboard: pp.showDashboard ?? true,
           show_post_helper: pp.showPostHelper ?? true,
-          show_directory: !!pp.showDirectory,
           label_filters: pp.labelFilters ?? {},
           control_panel_config: pp.controlPanelConfig ?? null,
           youtube_config: pp.youtubeConfig ?? null,
@@ -382,7 +381,6 @@ const userSettings: Kind = {
         show_character_hub: !!r.show_character_hub,
         show_dashboard: !!r.show_dashboard,
         show_post_helper: !!r.show_post_helper,
-        show_directory: !!r.show_directory,
         label_filters: r.label_filters ?? {},
         control_panel_config: r.control_panel_config ?? null,
         youtube_config: r.youtube_config ?? null,
@@ -407,7 +405,6 @@ const userSettings: Kind = {
         showCharacterHub: r.show_character_hub,
         showDashboard: r.show_dashboard,
         showPostHelper: r.show_post_helper,
-        showDirectory: r.show_directory,
         labelFilters: r.label_filters ?? {},
         controlPanelConfig: r.control_panel_config ?? undefined,
         youtubeConfig: r.youtube_config ?? undefined,
@@ -458,7 +455,6 @@ const deviceSettings: Kind = {
         enable_focus_windows: pp.enableFocusWindows ?? null,
         developer_mode: !!pp.developerMode,
         focus_method_windows: pp.focusMethodWindows ?? null,
-        debug_mode: !!pp.debugMode,
       }),
     ];
   },
@@ -475,7 +471,6 @@ const deviceSettings: Kind = {
       enable_focus_windows: r.enable_focus_windows ?? null,
       developer_mode: !!r.developer_mode,
       focus_method_windows: r.focus_method_windows ?? null,
-      debug_mode: !!r.debug_mode,
     }),
   addToChanges(changes, upserts) {
     const r = upserts[0]?.row;
@@ -492,7 +487,6 @@ const deviceSettings: Kind = {
     if (r.window_layout) settings.windowLayout = r.window_layout as AppSettings['windowLayout'];
     const pp: NonNullable<AppSettings['platformPreferences']> = {
       developerMode: r.developer_mode,
-      debugMode: r.debug_mode,
     };
     if (r.enable_focus_windows !== null) pp.enableFocusWindows = r.enable_focus_windows;
     if (r.focus_method_windows) pp.focusMethodWindows = r.focus_method_windows;

@@ -4,6 +4,7 @@
  */
 
 import { app, net, Session } from 'electron';
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import AdmZip from 'adm-zip';
@@ -20,6 +21,8 @@ export interface LoadedExtension {
   optionsUrl?: string;
   /** URL de su popup (el panel del icono de la barra), si tiene. */
   popupUrl?: string;
+  /** Viene del fork propio y no de la versión oficial. */
+  fork?: boolean;
 }
 
 const extensionsDir = () => path.join(app.getPath('userData'), 'embedded-extensions');
@@ -67,8 +70,8 @@ async function ensureExtension(extensionId: string): Promise<string | null> {
 }
 
 /** Carga Control Panel for Twitter en la sesión. Devuelve null si no está disponible (sin conexión la primera vez). */
-export async function loadControlPanelExtension(session: Session): Promise<LoadedExtension | null> {
-  const dir = await ensureExtension(CONTROL_PANEL_ID);
+export async function loadControlPanelExtension(session: Session, source: TwitterExtensionSource = 'official'): Promise<LoadedExtension | null> {
+  const dir = source === 'fork' ? ensureTwitterFork() : await ensureExtension(CONTROL_PANEL_ID);
   if (!dir) return null;
 
   try {
@@ -86,6 +89,7 @@ export async function loadControlPanelExtension(session: Session): Promise<Loade
       version: extension.version,
       optionsUrl: page ? `chrome-extension://${extension.id}/${page}` : undefined,
       popupUrl: popup ? `chrome-extension://${extension.id}/${popup}` : undefined,
+      fork: source === 'fork' || undefined,
     };
   } catch (error) {
     console.error('[Embedded] Could not load the extension:', error);
@@ -104,8 +108,11 @@ export function clearExtensionsCache(): void {
  */
 export async function updateControlPanelExtension(
   session: Session,
-  current: LoadedExtension | null
+  current: LoadedExtension | null,
+  source: TwitterExtensionSource = 'official'
 ): Promise<{ extension: LoadedExtension | null; version: string | null }> {
+  // El fork se actualiza con la app: no hay nada que descargar
+  if (source === 'fork') return { extension: current, version: current?.version ?? null };
   const dest = path.join(extensionsDir(), CONTROL_PANEL_ID);
   try {
     fs.mkdirSync(extensionsDir(), { recursive: true });
@@ -121,7 +128,7 @@ export async function updateControlPanelExtension(
   if (current) {
     try { await (session.extensions ?? session).removeExtension(current.id); } catch {}
   }
-  return { extension: await loadControlPanelExtension(session), version };
+  return { extension: await loadControlPanelExtension(session, source), version };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -132,10 +139,46 @@ export async function updateControlPanelExtension(
 const YOUTUBE_CP_DIR = 'control-panel-for-youtube';
 const YOUTUBE_CP_RELEASE = 'https://api.github.com/repos/insin/control-panel-for-youtube/releases/latest';
 
-async function downloadYoutubeCp(dest: string): Promise<void> {
-  const release = await net.fetch(YOUTUBE_CP_RELEASE, { headers: { Accept: 'application/vnd.github+json' } });
+export type TwitterExtensionSource = 'official' | 'fork';
+
+// Fork con parches que upstream no publica (p. ej. el bypass de verificación de edad, insin/control-panel-for-twitter#1020).
+// Va empaquetado con la app (apps/desktop/vendor) y se copia a `userData`: así su ruta, y con ella su id y sus ajustes,
+// no cambian entre ejecución en desarrollo, instalación y actualizaciones.
+const TWITTER_FORK_DIR = 'control-panel-for-twitter-fork';
+
+const bundledForkDir = () =>
+  app.isPackaged
+    ? path.join(process.resourcesPath, 'extensions', TWITTER_FORK_DIR)
+    : path.join(app.getAppPath(), 'vendor', TWITTER_FORK_DIR);
+
+const fileHash = (file: string) => (fs.existsSync(file) ? crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex') : '');
+
+/** Copia el fork empaquetado a `userData` si no está o si la app trae una versión distinta. */
+function ensureTwitterFork(): string | null {
+  const source = bundledForkDir();
+  if (!fs.existsSync(path.join(source, 'manifest.json'))) {
+    console.error('[Embedded] The bundled Control Panel for Twitter fork is missing:', source);
+    return null;
+  }
+  const dest = path.join(extensionsDir(), TWITTER_FORK_DIR);
+  const upToDate = ['manifest.json', 'script.js', 'options.html'].every((f) => fileHash(path.join(source, f)) === fileHash(path.join(dest, f)));
+  if (upToDate) return dest;
+  try {
+    fs.mkdirSync(extensionsDir(), { recursive: true });
+    fs.rmSync(dest, { recursive: true, force: true });
+    fs.cpSync(source, dest, { recursive: true });
+    return dest;
+  } catch (error) {
+    console.error('[Embedded] Could not install the bundled fork:', error);
+    return null;
+  }
+}
+
+async function downloadReleaseZip(releaseUrl: string, assetPattern: RegExp, dest: string): Promise<void> {
+  const release = await net.fetch(releaseUrl, { headers: { Accept: 'application/vnd.github+json' } });
   if (!release.ok) throw new Error(`Release lookup failed (${release.status})`);
-  const asset = ((await release.json()) as { assets?: { name: string; browser_download_url: string }[] }).assets?.find((a) => /\.mv3\.zip$/.test(a.name));
+  const assets = ((await release.json()) as { assets?: { name: string; browser_download_url: string }[] }).assets ?? [];
+  const asset = assets.find((a) => assetPattern.test(a.name));
   if (!asset) throw new Error('No MV3 build in the latest release');
   const response = await net.fetch(asset.browser_download_url);
   if (!response.ok) throw new Error(`Extension download failed (${response.status})`);
@@ -149,20 +192,24 @@ async function downloadYoutubeCp(dest: string): Promise<void> {
   fs.renameSync(staging, dest);
 }
 
-async function ensureYoutubeCp(): Promise<string | null> {
-  const dest = path.join(extensionsDir(), YOUTUBE_CP_DIR);
+const downloadYoutubeCp = (dest: string) => downloadReleaseZip(YOUTUBE_CP_RELEASE, /\.mv3\.zip$/, dest);
+
+async function ensureFromRelease(dirName: string, download: (dest: string) => Promise<void>): Promise<string | null> {
+  const dest = path.join(extensionsDir(), dirName);
   const cached = fs.existsSync(path.join(dest, 'manifest.json'));
   const fetchedAt = Number(fs.existsSync(path.join(dest, FETCHED_MARKER)) ? fs.readFileSync(path.join(dest, FETCHED_MARKER), 'utf8') : 0);
   if (cached && Date.now() - fetchedAt <= REFRESH_AFTER_MS) return dest;
   try {
     fs.mkdirSync(extensionsDir(), { recursive: true });
-    await downloadYoutubeCp(dest);
+    await download(dest);
     return dest;
   } catch (error) {
-    console.error('[Embedded] Could not download Control Panel for YouTube:', error);
+    console.error(`[Embedded] Could not download ${dirName}:`, error);
     return cached ? dest : null;
   }
 }
+
+const ensureYoutubeCp = () => ensureFromRelease(YOUTUBE_CP_DIR, downloadYoutubeCp);
 
 /** Carga Control Panel for YouTube en la sesión. Devuelve null si no está disponible (sin conexión la primera vez). */
 export async function loadControlPanelForYoutube(session: Session): Promise<LoadedExtension | null> {

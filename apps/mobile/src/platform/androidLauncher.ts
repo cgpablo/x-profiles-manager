@@ -26,13 +26,19 @@ export class AndroidLauncher implements BrowserLauncher {
   private lastCounts = new Map<string, number>();
   /** Quien guarda las notificaciones de un perfil (los datos locales; de ahí se sincronizan con la cuenta) */
   onNotifications?: (profileId: string, count: number) => void;
+  /** Quien guarda la etiqueta que se ha cambiado desde el panel del navegador */
+  /** Quien abre la vista del gestor que pidió el navegador */
+  onViewRequest?: (view: string) => void;
+  onLabelChange?: (profileId: string, label: string) => void;
+  /** Quien guarda la carpeta a la que se ha movido un perfil desde el panel del navegador */
+  onFolderChange?: (profileId: string, folderId: string) => void;
 
   /** `exists` consulta la base de datos de perfiles: un perfil que no existe no se puede abrir (como en desktop). */
   constructor(
     private exists: (profileId: string) => boolean,
     private credentialsFor: (profileId: string) => { username?: string; password?: string; pin?: string },
     /** Perfiles y carpetas actuales, para el panel lateral del navegador. */
-    private directory: () => { profiles: BrowserProfile[]; folders: Array<{ id: string; name: string; color?: string; label?: string }>; links: Array<{ id: string; label: string; url: string }> }
+    private directory: () => { profiles: BrowserProfile[]; folders: Array<{ id: string; name: string; color?: string; label?: string }>; links: Array<{ id: string; label: string; url: string }>; twitterExtensionSource?: 'official' | 'fork' }
   ) {
     void ProfileBrowser.addListener('sessionsChanged', (event) => {
       this.active = new Set(event.profileIds);
@@ -68,7 +74,7 @@ export class AndroidLauncher implements BrowserLauncher {
   private pushDirectory(delay = 150): void {
     clearTimeout(this.syncTimer);
     this.syncTimer = setTimeout(() => {
-      const { profiles, folders, links } = this.directory();
+      const { profiles, folders, links, twitterExtensionSource } = this.directory();
       void ProfileBrowser.syncProfiles({
         profiles: profiles.map((p) => ({
           id: p.id,
@@ -79,10 +85,12 @@ export class AndroidLauncher implements BrowserLauncher {
           account: p.xAccount || undefined,
           folderId: p.folderId || undefined,
           label: p.label ?? 'active',
+          fcInfo: p.fcInfo,
           ...this.credentialsFor(p.id),
         })),
         folders: folders.map((f) => ({ id: f.id, name: f.name, color: f.color, label: f.label ?? 'active' })),
         links: links.map((l) => ({ id: l.id, label: l.label, url: l.url })),
+        twitterExtensionSource,
       }).catch((error) => console.error('syncProfiles failed', error));
     }, delay);
   }
@@ -105,6 +113,25 @@ export class AndroidLauncher implements BrowserLauncher {
   }
 
   async refresh(): Promise<void> {
+    // Primero las etiquetas cambiadas en el navegador: así la lista que se entrega después ya las lleva
+    try {
+      const { changes } = await ProfileBrowser.takeLabelChanges();
+      for (const change of changes) this.onLabelChange?.(change.profileId, change.label);
+    } catch (error) {
+      console.error('Could not read label changes', error);
+    }
+    try {
+      const { changes } = await ProfileBrowser.takeFolderChanges();
+      for (const change of changes) this.onFolderChange?.(change.profileId, change.folderId);
+    } catch (error) {
+      console.error('Could not read folder changes', error);
+    }
+    try {
+      const { view } = await ProfileBrowser.takeRequestedView();
+      if (view) this.onViewRequest?.(view);
+    } catch (error) {
+      console.error('Could not read requested view', error);
+    }
     // Al volver del navegador se leen dos veces seguidas: la segunda confirma el número sin esperar al siguiente turno
     void this.pollNotifications().then(() => setTimeout(() => void this.pollNotifications(), 1_000));
     try {

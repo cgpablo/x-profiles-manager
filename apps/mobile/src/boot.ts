@@ -51,12 +51,29 @@ async function boot(): Promise<void> {
       // Enlaces externos del gestor: solo los visibles, y ninguno si la sección está oculta
       const prefs = data.settings.get().platformPreferences;
       const links = prefs?.showExternalLinks === false ? [] : (prefs?.sidebarLinks ?? []).filter((l) => l.visible);
-      return { profiles: data.profiles.getAll(), folders: data.folders.getAll(), links };
+      return {
+        profiles: data.profiles.getAll(),
+        folders: data.folders.getAll(),
+        links,
+        twitterExtensionSource: prefs?.twitterExtensionSource === 'fork' ? ('fork' as const) : ('official' as const),
+      };
     }
   );
   // Las notificaciones que ve el navegador se guardan en el perfil y se sincronizan con el resto de dispositivos
   launcher.onNotifications = (profileId, count) => {
     data.profiles.setNotifications(profileId, count, Date.now());
+  };
+  launcher.onViewRequest = (view) => window.dispatchEvent(new CustomEvent('xpm:open-view', { detail: view }));
+  launcher.onLabelChange = (profileId, label) => {
+    if (label !== 'active' && label !== 'inactive') return;
+    data.profiles.update(profileId, { label });
+    launcher.loadProfiles(data.profiles.getAll());
+    window.dispatchEvent(new Event('rpbuddy:data-synced'));
+  };
+  launcher.onFolderChange = (profileId, folderId) => {
+    data.profiles.update(profileId, { folderId });
+    launcher.loadProfiles(data.profiles.getAll());
+    window.dispatchEvent(new Event('rpbuddy:data-synced'));
   };
   launcher.loadProfiles(data.profiles.getAll());
   const backend = createBackend(data, launcher, deps);

@@ -42,6 +42,10 @@ interface PostHelperViewProps {
   showDashboard?: boolean;
   onToggleAllFolders?: (expand: boolean) => void;
   onFoldersChange?: () => void;
+  /** Sin barra lateral ni gestión de perfiles y carpetas: se usa como modal dentro del navegador */
+  standalone?: boolean;
+  /** Cierra el modal (solo en modo standalone) */
+  onClose?: () => void;
 }
 
 /** Hilo: dos posts unidos por una línea vertical */
@@ -108,6 +112,8 @@ export default function PostHelperView({
   showDashboard = true,
   onToggleAllFolders,
   onFoldersChange,
+  standalone = false,
+  onClose,
 }: PostHelperViewProps) {
   const t = useT();
   const platformAPI = usePlatformAPI();
@@ -602,46 +608,51 @@ export default function PostHelperView({
 
   return (
     <div className="ph-container">
-      <Sidebar
-        folders={folders}
-        profiles={profiles}
-        selectedFolderId={selectedFolderId}
-        expandedFolders={expandedFolders}
-        expandedOthers={expandedOthers}
-        onSelectFolder={onSelectFolder}
-        onToggleFolder={onToggleFolder}
-        onToggleOthers={onToggleOthers}
-        onCreateFolder={() => setShowCreateFolderModal(true)}
-        onEditFolder={setEditingFolder}
-        onDeleteFolder={handleDeleteFolder}
-        onCreateProfile={handleCreateProfile}
-        onEditProfile={setProfileForEdit}
-        onDeleteProfile={handleDeleteProfile}
-        onToggleStar={handleToggleStar}
-        onLaunchProfile={handleLaunchProfile}
-        onCloseProfile={handleCloseProfile}
-        onOpenAllInBrowser={handleOpenAllInBrowser}
-        onCloseAll={handleCloseAllInFolder}
-        onMoveProfileToFolder={handleMoveProfileToFolder}
-        profileCountByFolder={profileCountByFolder}
-        activeStatuses={activeStatuses}
-        onGoToDashboard={onGoToDashboard}
-        onGoToFolders={onGoToFolders}
-        onOpenSettings={onGoToSettings}
-        onGoToCharacterHub={onGoToCharacterHub}
-        onGoToPasswordManager={onGoToPasswordManager}
-        onGoToMailManager={onGoToMailManager}
-        showPasswordManager={showPasswordManager}
-        showMailManager={showMailManager}
-        showCharacterHub={showCharacterHub}
-        showDashboard={showDashboard}
-        onToggleAllFolders={onToggleAllFolders}
-      />
+      {!standalone && (
+        <Sidebar
+          folders={folders}
+          profiles={profiles}
+          selectedFolderId={selectedFolderId}
+          expandedFolders={expandedFolders}
+          expandedOthers={expandedOthers}
+          onSelectFolder={onSelectFolder}
+          onToggleFolder={onToggleFolder}
+          onToggleOthers={onToggleOthers}
+          onCreateFolder={() => setShowCreateFolderModal(true)}
+          onEditFolder={setEditingFolder}
+          onDeleteFolder={handleDeleteFolder}
+          onCreateProfile={handleCreateProfile}
+          onEditProfile={setProfileForEdit}
+          onDeleteProfile={handleDeleteProfile}
+          onToggleStar={handleToggleStar}
+          onLaunchProfile={handleLaunchProfile}
+          onCloseProfile={handleCloseProfile}
+          onOpenAllInBrowser={handleOpenAllInBrowser}
+          onCloseAll={handleCloseAllInFolder}
+          onMoveProfileToFolder={handleMoveProfileToFolder}
+          profileCountByFolder={profileCountByFolder}
+          activeStatuses={activeStatuses}
+          onGoToDashboard={onGoToDashboard}
+          onGoToFolders={onGoToFolders}
+          onOpenSettings={onGoToSettings}
+          onGoToCharacterHub={onGoToCharacterHub}
+          onGoToPasswordManager={onGoToPasswordManager}
+          onGoToMailManager={onGoToMailManager}
+          showPasswordManager={showPasswordManager}
+          showMailManager={showMailManager}
+          showCharacterHub={showCharacterHub}
+          showDashboard={showDashboard}
+          onToggleAllFolders={onToggleAllFolders}
+        />
+      )}
 
       <div className="ph-content">
         <div className="panel-header">
           <div className="panel-header-content">
             <h2 className="ph-title">{t('Post Helper')}</h2>
+            {standalone && (
+              <button type="button" className="ph-modal-close" onClick={onClose} aria-label={t('Close')} title={t('Close')}>×</button>
+            )}
           </div>
         </div>
 

@@ -169,7 +169,6 @@ function App() {
   const labelFilter = useMemo(() => ({ labelsFor, setLabelsFor }), [labelsFor, setLabelsFor]);
   const [sidebarOrder, setSidebarOrder] = useState<SidebarItemId[]>(DEFAULT_SIDEBAR_ORDER);
   const [sidebarLinks, setSidebarLinks] = useState<SidebarLink[]>([]);
-  const [showDirectory, setShowDirectory] = useState(false);
   const [embeddedBrowser, setEmbeddedBrowser] = useState(false);
   // Track which folders have been auto-expanded to avoid repeatedly expanding after manual collapse
   const autoExpandedFoldersRef = useRef<Set<string>>(new Set());
@@ -189,6 +188,15 @@ function App() {
      };
      window.addEventListener(DATA_SYNCED_EVENT, reload);
      return () => window.removeEventListener(DATA_SYNCED_EVENT, reload);
+   }, []);
+
+   // El navegador (Android) pide abrir una vista del gestor, p. ej. el Post Helper
+   useEffect(() => {
+     const open = (event: Event) => {
+       if ((event as CustomEvent<string>).detail === 'post-helper') setView('post-helper');
+     };
+     window.addEventListener('xpm:open-view', open);
+     return () => window.removeEventListener('xpm:open-view', open);
    }, []);
 
    // Poll for active profile status (enriches profiles[].isActive every 2s)
@@ -286,7 +294,6 @@ function App() {
       setSidebarOrder(normalizeSidebarOrder(result.platformPreferences?.sidebarOrder));
       const dashboardVisible = result.platformPreferences?.showDashboard ?? true;
       setShowDashboard(dashboardVisible);
-      setShowDirectory(result.platformPreferences?.developerMode && result.platformPreferences?.showDirectory ? true : false);
       // On initial load, redirect to 'folders' if dashboard is hidden
       if (isInitialLoad && !dashboardVisible) {
         setView('folders');
@@ -731,7 +738,6 @@ function App() {
                       showMailManager={showMailManager}
                       showCharacterHub={showCharacterHub}
                       showDashboard={showDashboard}
-                      showDirectory={showDirectory}
                    onGoToCharacterHub={() => setView('character-hub')}
                     onGoToPasswordManager={() => setView('password-manager')}
                     onGoToMailManager={() => setView('mail-manager')}
@@ -763,7 +769,6 @@ function App() {
                     showMailManager={showMailManager}
                     showCharacterHub={showCharacterHub}
                      showDashboard={showDashboard}
-                     showDirectory={showDirectory}
                      onGoToCharacterHub={() => setView('character-hub')}
                      onGoToPasswordManager={() => setView('password-manager')}
                      onGoToMailManager={() => setView('mail-manager')}
@@ -826,7 +831,6 @@ function App() {
                      showMailManager={showMailManager}
                      showCharacterHub={showCharacterHub}
                       showDashboard={showDashboard}
-                      showDirectory={showDirectory}
                       onToggleAllFolders={handleToggleAllFolders}
                       onGoToPasswordManager={() => setView('password-manager')}
                       onGoToMailManager={() => setView('mail-manager')}
@@ -857,7 +861,6 @@ function App() {
                      showMailManager={showMailManager}
                      showCharacterHub={showCharacterHub}
                      showDashboard={showDashboard}
-                     showDirectory={showDirectory}
                      onToggleAllFolders={handleToggleAllFolders}
                    />
              </div>
@@ -886,7 +889,6 @@ function App() {
                      showMailManager={showMailManager}
                      showCharacterHub={showCharacterHub}
                      showDashboard={showDashboard}
-                     showDirectory={showDirectory}
                      onToggleAllFolders={handleToggleAllFolders}
                    />
              </div>
@@ -914,7 +916,6 @@ function App() {
                     showMailManager={showMailManager}
                     showCharacterHub={showCharacterHub}
                     showDashboard={showDashboard}
-                    showDirectory={showDirectory}
                     onToggleAllFolders={handleToggleAllFolders}
                   />
              </div>

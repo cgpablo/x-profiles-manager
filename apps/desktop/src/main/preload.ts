@@ -19,6 +19,12 @@ const unwrapResponse = async <T>(promise: Promise<any>): Promise<T> => {
   throw new Error('Unknown error from main process');
 };
 
+// El navegador integrado (proceso principal) cambia datos, p. ej. la etiqueta de un perfil: la interfaz los recarga
+ipcRenderer.on('xpm:data-changed', () => {
+  const w = globalThis as any;
+  w.dispatchEvent(new w.Event('rpbuddy:data-synced'));
+});
+
 const capabilities: PlatformCapabilities = {
   browserPaths: true,
   profilesDir: true,
@@ -178,6 +184,8 @@ const platformAPI: PlatformAPI = {
 };
 
 contextBridge.exposeInMainWorld('platformAPI', platformAPI);
+// Modales que el navegador integrado carga con esta misma interfaz (Post Helper): piden cerrarse así
+contextBridge.exposeInMainWorld('xpmModal', { close: () => ipcRenderer.send('xpm-modal:close') });
 
 declare global {
   interface Window {

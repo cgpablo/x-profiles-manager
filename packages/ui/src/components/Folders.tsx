@@ -43,13 +43,12 @@ interface FoldersProps {
   showMailManager?: boolean;
   showCharacterHub?: boolean;
   showDashboard?: boolean;
-  showDirectory?: boolean;
   onGoToCharacterHub?: () => void;
   onGoToPasswordManager?: () => void;
   onGoToMailManager?: () => void;
 }
 
-export default function Folders({ folders, profiles, selectedFolderId, onSelectFolder, onProfilesChange, onFoldersChange, expandedFolders, onToggleFolder, expandedOthers, onToggleOthers, onGoToDashboard, onGoToSettings, onGoToFolders, activeStatuses = new Map(), searchQuery = '', onlyProfileId = null, showAddCard = true, onToggleAllFolders, showPasswordManager = false, showMailManager = false, showCharacterHub = false, showDashboard = true, showDirectory = false, onGoToCharacterHub, onGoToPasswordManager, onGoToMailManager }: FoldersProps) {
+export default function Folders({ folders, profiles, selectedFolderId, onSelectFolder, onProfilesChange, onFoldersChange, expandedFolders, onToggleFolder, expandedOthers, onToggleOthers, onGoToDashboard, onGoToSettings, onGoToFolders, activeStatuses = new Map(), searchQuery = '', onlyProfileId = null, showAddCard = true, onToggleAllFolders, showPasswordManager = false, showMailManager = false, showCharacterHub = false, showDashboard = true, onGoToCharacterHub, onGoToPasswordManager, onGoToMailManager }: FoldersProps) {
   const t = useT();
   const platformAPI = usePlatformAPI();
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
@@ -321,7 +320,6 @@ export default function Folders({ folders, profiles, selectedFolderId, onSelectF
                  searchQuery={searchQuery}
                  onlyProfileId={onlyProfileId}
                   showAddCard={showAddCard}
-                      showDirectory={showDirectory}
                       headerActions={
                        <div className="panel-header-content">
                          <h3 className="panel-header-folder-name">{selectedFolderName}</h3>

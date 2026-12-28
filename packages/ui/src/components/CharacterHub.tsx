@@ -39,7 +39,6 @@ interface CharacterHubProps {
   showMailManager?: boolean;
   showCharacterHub?: boolean;
   showDashboard?: boolean;
-  showDirectory?: boolean;
   onToggleAllFolders?: (expand: boolean) => void;
 }
 

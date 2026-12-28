@@ -43,6 +43,13 @@ const TEXT = {
     autoLogin: 'Auto login',
     chatPin: 'Chat / PIN',
     extensions: 'Extensions',
+    labelMenu: 'Label',
+    labelActive: 'Active',
+    labelInactive: 'Inactive',
+    openDirectory: 'Open directory',
+    moveTo: 'Move to',
+    characterInfo: 'Character info',
+    infoOthers: 'others',
     tabControlPanel: 'Twitter',
     tabUblock: 'Ghostblock',
     tabYoutube: 'YouTube',
@@ -93,6 +100,13 @@ const TEXT = {
     autoLogin: 'Iniciar sesión automático',
     chatPin: 'Chat / PIN',
     extensions: 'Extensiones',
+    labelMenu: 'Etiqueta',
+    labelActive: 'Activo',
+    labelInactive: 'Inactivo',
+    openDirectory: 'Abrir directorio',
+    moveTo: 'Mover a',
+    characterInfo: 'Info del personaje',
+    infoOthers: 'otros',
     tabControlPanel: 'Twitter',
     tabUblock: 'Ghostblock',
     tabYoutube: 'YouTube',
@@ -149,8 +163,16 @@ const MENU_PADDING = 14;
 interface MenuEntry {
   id: string;
   label: string;
-  icon: 'login' | 'chat' | 'tune';
-  run: () => void;
+  icon?: 'login' | 'chat' | 'tune' | 'folder' | 'folderPlain' | 'tag' | 'bookmarks';
+  /** Carita que se pinta en lugar del icono (opciones de etiqueta) */
+  face?: string;
+  /** La opción asignada actualmente: se resalta */
+  current?: boolean;
+  /** Submenú: se despliega bajo la entrada al pulsarla */
+  children?: MenuEntry[];
+  /** Con `children`: se pinta como la sección plegable del menú del gestor (separador y título en mayúsculas), sin icono */
+  section?: boolean;
+  run?: () => void;
 }
 
 /** Lo que el menú de los tres puntos necesita del backend (se inyecta para no importar el core desde aquí). */
@@ -255,6 +277,9 @@ export class EmbeddedBrowser {
   private miniFull = false;
   private miniFullWasFullScreen = false;
   private menu: { view: WebContentsView; entries: MenuEntry[] } | null = null;
+  private menuView: WebContentsView | null = null;
+  private info: WebContentsView | null = null;
+  private postHelper: WebContentsView | null = null;
   private menuClosedAt = 0;
   private appBadge = -1;
   private notificationsTimer: NodeJS.Timeout | undefined;
@@ -426,6 +451,9 @@ export class EmbeddedBrowser {
   destroy(): void {
     this.closeMini();
     this.closeMenu();
+    this.destroyMenuView();
+    this.closeInfo();
+    this.closePostHelper();
     this.closePopup();
     for (const id of [...this.sessions.keys()]) this.close(id);
     try { this.chrome?.webContents.close(); } catch {}
@@ -436,6 +464,8 @@ export class EmbeddedBrowser {
 
   // ====== Sesiones y pestañas ======
 
+  private twitterSource = () => (data.settings.get().platformPreferences?.twitterExtensionSource === 'fork' ? 'fork' as const : 'official' as const);
+
   private partition = (profileId: string) => `persist:${PARTITION_PREFIX}${profileId}`;
 
   private async createSession(profileId: string): Promise<ProfileSession> {
@@ -443,7 +473,7 @@ export class EmbeddedBrowser {
     ses.setUserAgent(cleanUserAgent(ses));
     addPreload(ses, path.join(__dirname, 'chrome', 'pagePreload.js'));
     await enableAdblock(ses);
-    const [extension, youtubeExtension] = await Promise.all([loadControlPanelExtension(ses), loadControlPanelForYoutube(ses)]);
+    const [extension, youtubeExtension] = await Promise.all([loadControlPanelExtension(ses, this.twitterSource()), loadControlPanelForYoutube(ses)]);
     const ps: ProfileSession = {
       id: profileId,
       ses,
@@ -854,6 +884,7 @@ export class EmbeddedBrowser {
   private hide(): void {
     this.setMiniFull(false);
     this.closeMenu();
+    this.closePostHelper();
     this.closePopup();
     this.shown = false;
     this.chrome?.setVisible(false);
@@ -898,6 +929,7 @@ export class EmbeddedBrowser {
 
     this.host = main;
     this.chrome = chrome;
+    this.ensureMenuView(main);
     this.layout();
     return main;
   }
@@ -907,6 +939,7 @@ export class EmbeddedBrowser {
     if (!host || host.isDestroyed()) return;
     const [width, height] = host.getContentSize();
     this.chrome?.setBounds({ x: 0, y: 0, width, height });
+    this.postHelper?.setBounds({ x: 0, y: 0, width, height });
     const bounds = {
       x: 0,
       y: CHROME_HEIGHT,
@@ -1062,6 +1095,7 @@ export class EmbeddedBrowser {
       loading: contents?.isLoading() ?? false,
       canGoBack: contents?.navigationHistory.canGoBack() ?? false,
       canGoForward: contents?.navigationHistory.canGoForward() ?? false,
+      showPostHelper: data.settings.get().platformPreferences?.showPostHelper !== false,
       directory: {
         folders: data.folders.getAll().map((f) => ({ id: f.id, name: f.name, color: f.color, label: f.label ?? 'active' })),
         profiles: profiles.map((p) => ({
@@ -1088,9 +1122,32 @@ export class EmbeddedBrowser {
     ipcMain.on('xpm-menu', (event, action: string, payload?: string) => {
       const menu = this.menu;
       if (!menu || event.sender !== menu.view.webContents) return;
-      const entry = action === 'select' ? menu.entries.find((e) => e.id === payload) : undefined;
+      if (action === 'size') {
+        const height = Math.round(Number(payload) || 0);
+        if (height > 0) menu.view.setBounds({ ...menu.view.getBounds(), height });
+        return;
+      }
+      const entry = action === 'select' ? menu.entries.flatMap((e) => [e, ...(e.children ?? [])]).find((e) => e.id === payload) : undefined;
       this.closeMenu();
-      entry?.run();
+      entry?.run?.();
+    });
+
+    ipcMain.on('xpm-modal:close', (event) => {
+      if (this.postHelper && event.sender === this.postHelper.webContents) this.closePostHelper();
+    });
+
+    ipcMain.on('xpm-info', (event, action: string, payload?: unknown) => {
+      const info = this.info;
+      if (!info || event.sender !== info.webContents) return;
+      if (action === 'size') {
+        const height = Math.round(Number(payload) || 0);
+        if (height > 0) info.setBounds({ ...info.getBounds(), height: Math.min(height, 480) });
+      } else if (action === 'open') {
+        if (typeof payload === 'string' && /^https?:\/\//i.test(payload)) void shell.openExternal(payload);
+        this.closeInfo();
+      } else if (action === 'close') {
+        this.closeInfo();
+      }
     });
 
     ipcMain.on('xpm-popup', (event, action: string, payload?: unknown) => {
@@ -1237,6 +1294,13 @@ export class EmbeddedBrowser {
           this.layout();
           this.applyVisibility();
           break;
+        case 'postHelper':
+          if (this.postHelper) this.closePostHelper();
+          else this.openPostHelper();
+          break;
+        case 'profileMenu':
+          if (payload && typeof payload.id === 'string') this.showProfileMenu(payload.id, Number(payload.x) || 0, Number(payload.y) || 0);
+          break;
         case 'menu':
           // Pulsar el botón con el menú abierto lo cierra (el menú ya se cerró solo al perder el foco)
           if (this.menu || Date.now() - this.menuClosedAt < 300) this.closeMenu();
@@ -1259,12 +1323,110 @@ export class EmbeddedBrowser {
     this.openMenu(entries);
   }
 
+  /** Menú contextual de un perfil de la lista lateral: etiqueta, directorio e info del personaje (como en el gestor). */
+  private showProfileMenu(profileId: string, x: number, y: number): void {
+    const t = this.text();
+    const profile = data.profiles.get(profileId);
+    if (!profile) return;
+    const current = profile.label ?? 'active';
+    const entries: MenuEntry[] = [
+      {
+        id: 'label',
+        label: t.labelMenu,
+        icon: 'tag',
+        children: ([['active', ':)', t.labelActive], ['inactive', ':(', t.labelInactive]] as const).map(([id, face, label]) => ({
+          id: `label:${id}`,
+          label,
+          face,
+          current: current === id,
+          run: () => {
+            if (current === id) return;
+            data.profiles.update(profileId, { label: id });
+            this.pushState();
+            this.notifyManager();
+          },
+        })),
+      },
+    ];
+    const info = profile.fcInfo;
+    if ((info?.ig?.length ?? 0) > 0 || (info?.x?.length ?? 0) > 0 || (info?.tiktok?.length ?? 0) > 0 || (info?.sc?.length ?? 0) > 0) {
+      entries.push({ id: 'info', label: t.characterInfo, icon: 'bookmarks', run: () => this.openCharacterInfo(profileId) });
+    }
+    if (profile.directoryPath) {
+      entries.push({ id: 'directory', label: t.openDirectory, icon: 'folder', run: () => void shell.openPath(profile.directoryPath!) });
+    }
+    const folders = data.folders.getAll();
+    if (folders.length > 0) {
+      entries.push({
+        id: 'move',
+        label: t.moveTo,
+        section: true,
+        children: folders.map((folder) => ({
+          id: `move:${folder.id}`,
+          label: folder.name,
+          icon: 'folderPlain' as const,
+          current: profile.folderId === folder.id,
+          run: () => {
+            if (profile.folderId === folder.id) return;
+            data.profiles.update(profileId, { folderId: folder.id });
+            this.pushState();
+            this.notifyManager();
+          },
+        })),
+      });
+    }
+    this.openMenu(entries, { x, y });
+  }
+
+  /** Avisa a la interfaz del gestor de que los datos han cambiado (p. ej. la etiqueta de un perfil). */
+  private notifyManager(): void {
+    const main = this.getMainWindow();
+    if (main && !main.isDestroyed()) main.webContents.send('xpm:data-changed');
+  }
+
   /** Menú desplegable con el estilo de la app (los menús nativos del sistema no siguen el tema). */
-  private openMenu(entries: MenuEntry[]): void {
+  private openMenu(entries: MenuEntry[], anchor?: { x: number; y: number }): void {
     const host = this.host;
     if (!host) return;
     this.closeMenu();
 
+    const view = this.ensureMenuView(host);
+    view.setBackgroundColor(THEME_BACKGROUND[this.theme()]);
+    const [width] = host.getContentSize();
+    const height = entries.length * MENU_ROW + MENU_PADDING;
+    const [, windowHeight] = host.getContentSize();
+    view.setBounds({
+      x: anchor ? Math.max(0, Math.min(anchor.x, width - MENU_WIDTH - 8)) : Math.max(0, width - MENU_WIDTH - 8),
+      y: anchor ? Math.max(0, Math.min(anchor.y, windowHeight - height - 8)) : TOP_BAR_HEIGHT - 4,
+      width: MENU_WIDTH,
+      height,
+    });
+    // Volver a añadirla la sube al primer plano
+    host.contentView.addChildView(view);
+    view.setVisible(true);
+    this.menu = { view, entries };
+
+    const send = () => view.webContents.send('xpm-menu:state', {
+      theme: this.theme(),
+      items: entries.map(({ id, label, icon, face, current, children, section }) => ({
+        id,
+        label,
+        icon,
+        face,
+        current,
+        section,
+        children: children?.map((c) => ({ id: c.id, label: c.label, icon: c.icon, face: c.face, current: c.current })),
+      })),
+    });
+    // Si la vista aún se está cargando (primer uso justo al arrancar), se espera a que termine
+    if (view.webContents.isLoading()) view.webContents.once('did-finish-load', send);
+    else send();
+    view.webContents.focus();
+  }
+
+  /** La vista del menú se crea y carga una sola vez (oculta): crearla en cada apertura tardaba en Windows. */
+  private ensureMenuView(host: BrowserWindow): WebContentsView {
+    if (this.menuView && !this.menuView.webContents.isDestroyed()) return this.menuView;
     const view = new WebContentsView({
       webPreferences: {
         preload: path.join(__dirname, 'chrome', 'menuPreload.js'),
@@ -1272,26 +1434,96 @@ export class EmbeddedBrowser {
         contextIsolation: true,
       },
     });
+    view.setBorderRadius(12);
+    view.setVisible(false);
+    host.contentView.addChildView(view);
+    void view.webContents.loadFile(path.join(__dirname, 'chrome', 'menu.html'));
+    this.menuView = view;
+    return view;
+  }
+
+  /** Datos del personaje de un perfil (Instagram, X, TikTok y otros enlaces), como el modal "Character info" del gestor. */
+  private openCharacterInfo(profileId: string): void {
+    const host = this.host;
+    const profile = data.profiles.get(profileId);
+    if (!host || !profile) return;
+    this.closeInfo();
+    const t = this.text();
+
+    const view = new WebContentsView({
+      webPreferences: {
+        preload: path.join(__dirname, 'chrome', 'infoPreload.js'),
+        nodeIntegration: false,
+        contextIsolation: true,
+      },
+    });
     view.setBackgroundColor(THEME_BACKGROUND[this.theme()]);
     view.setBorderRadius(12);
-    const [width] = host.getContentSize();
-    view.setBounds({
-      x: Math.max(0, width - MENU_WIDTH - 8),
-      y: TOP_BAR_HEIGHT - 4,
-      width: MENU_WIDTH,
-      height: entries.length * MENU_ROW + MENU_PADDING,
-    });
+    const [width, height] = host.getContentSize();
+    const w = Math.min(420, width - 24);
+    view.setBounds({ x: Math.round((width - w) / 2), y: Math.round(height / 4), width: w, height: 160 });
     host.contentView.addChildView(view);
-    this.menu = { view, entries };
+    this.info = view;
 
     view.webContents.on('did-finish-load', () => {
-      view.webContents.send('xpm-menu:state', {
+      view.webContents.send('xpm-info:state', {
         theme: this.theme(),
-        items: entries.map(({ id, label, icon }) => ({ id, label, icon })),
+        title: `${profile.name.toUpperCase()} · ${t.characterInfo}`,
+        info: profile.fcInfo,
+        others: t.infoOthers,
       });
       view.webContents.focus();
     });
-    void view.webContents.loadFile(path.join(__dirname, 'chrome', 'menu.html'));
+    void view.webContents.loadFile(path.join(__dirname, 'chrome', 'info.html'));
+  }
+
+  /** Post Helper como modal: la propia interfaz del gestor (`?view=post-helper`) en una vista que cubre la ventana. */
+  private openPostHelper(): void {
+    const host = this.host;
+    if (!host) return;
+    this.closeMenu();
+    this.closeInfo();
+
+    const view = new WebContentsView({
+      webPreferences: {
+        preload: path.join(__dirname, '..', 'preload.js'),
+        nodeIntegration: false,
+        contextIsolation: true,
+      },
+    });
+    view.setBackgroundColor('#00000000');
+    const [width, height] = host.getContentSize();
+    view.setBounds({ x: 0, y: 0, width, height });
+    host.contentView.addChildView(view);
+    this.postHelper = view;
+
+    view.webContents.setWindowOpenHandler(({ url }) => {
+      if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+      return { action: 'deny' };
+    });
+    if (app.isPackaged) {
+      void view.webContents.loadFile(path.join(__dirname, '..', '..', 'renderer', 'index.html'), { query: { view: 'post-helper' } });
+    } else {
+      void view.webContents.loadURL('http://localhost:3000/?view=post-helper');
+    }
+    view.webContents.once('did-finish-load', () => view.webContents.focus());
+  }
+
+  private closePostHelper(): void {
+    const view = this.postHelper;
+    if (!view) return;
+    this.postHelper = null;
+    try { this.host?.contentView.removeChildView(view); } catch {}
+    try { view.webContents.close(); } catch {}
+    this.chrome?.webContents.focus();
+  }
+
+  private closeInfo(): void {
+    const info = this.info;
+    if (!info) return;
+    this.info = null;
+    try { this.host?.contentView.removeChildView(info); } catch {}
+    try { info.webContents.close(); } catch {}
   }
 
   private closeMenu(): void {
@@ -1299,8 +1531,15 @@ export class EmbeddedBrowser {
     if (!menu) return;
     this.menu = null;
     this.menuClosedAt = Date.now();
-    try { this.host?.contentView.removeChildView(menu.view); } catch {}
-    try { menu.view.webContents.close(); } catch {}
+    try { menu.view.setVisible(false); } catch {}
+  }
+
+  private destroyMenuView(): void {
+    const view = this.menuView;
+    if (!view) return;
+    this.menuView = null;
+    try { this.host?.contentView.removeChildView(view); } catch {}
+    try { view.webContents.close(); } catch {}
   }
 
   /** Ejecuta una acción del menú y enseña el motivo si falla (como el aviso de Android). */
@@ -1317,7 +1556,7 @@ export class EmbeddedBrowser {
   // ====== Panel flotante de los ajustes de la extensión ======
 
   private popupTitle(ps: ProfileSession): string {
-    return ps.extension?.version ? `v${ps.extension.version}` : '';
+    return ps.extension?.version ? `v${ps.extension.version}${ps.extension.fork ? ' (fork)' : ''}` : '';
   }
 
   private openOptionsPanel(ps: ProfileSession): void {
@@ -1513,7 +1752,7 @@ export class EmbeddedBrowser {
     }
 
     const before = popup.ps.extension?.version;
-    const { extension, version } = await updateControlPanelExtension(popup.ps.ses, popup.ps.extension);
+    const { extension, version } = await updateControlPanelExtension(popup.ps.ses, popup.ps.extension, this.twitterSource());
     popup.ps.extension = extension;
     this.toast(version === null ? t.updateFailed : version !== before ? t.updated(version) : t.upToDate(version));
 

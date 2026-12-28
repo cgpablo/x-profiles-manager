@@ -14,6 +14,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import com.xprofilesmanager.app.NativeTheme
 import com.xprofilesmanager.app.R
 
@@ -504,6 +505,232 @@ class ProfilePanel(
         list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(6) })
     }
 
+    /** Menú del perfil (pulsación larga): etiqueta e info del personaje, igual que el menú contextual del gestor. */
+    private fun showProfileMenu(entry: ProfileDirectory.Entry, anchor: View) {
+        val c = palette
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            minimumWidth = px(230)
+            setPadding(px(6), px(6), px(6), px(6))
+            background = GradientDrawable().apply {
+                cornerRadius = 14 * dp
+                setColor(c.bar)
+                setStroke(px(1), c.border)
+            }
+        }
+        val popup = android.widget.PopupWindow(card, LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, true).apply {
+            elevation = 12 * dp
+            isOutsideTouchable = true
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        }
+
+        fun row(icon: Int?, face: String?, label: String, indent: Boolean = false, current: Boolean = false, trailing: String? = null, onClick: () -> Unit): LinearLayout {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = px(44)
+                setPadding(px(if (indent) 30 else 12), 0, px(16), 0)
+                background = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(c.surface),
+                    null,
+                    GradientDrawable().apply { cornerRadius = 10 * dp; setColor(Color.WHITE) }
+                )
+                setOnClickListener { onClick() }
+            }
+            val tint = if (current) c.primary else c.text
+            if (face != null) {
+                row.addView(TextView(context).apply {
+                    text = face
+                    setTextColor(tint)
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                }, LinearLayout.LayoutParams(px(20), -2))
+            } else if (icon != null) {
+                row.addView(android.widget.ImageView(context).apply {
+                    setImageResource(icon)
+                    setColorFilter(tint)
+                }, LinearLayout.LayoutParams(px(20), px(20)))
+            }
+            row.addView(TextView(context).apply {
+                text = label
+                setTextColor(tint)
+                textSize = 14f
+                maxLines = 1
+                if (current) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(14) })
+            trailing?.let {
+                row.addView(TextView(context).apply {
+                    text = it
+                    setTextColor(c.muted)
+                    textSize = 14f
+                })
+            }
+            return row
+        }
+
+        // Etiqueta: se despliega bajo la entrada con las dos opciones (la actual resaltada)
+        val labelOptions = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        val labelRow = row(R.drawable.ic_tag, null, tt("Etiqueta", "Label"), trailing = "▸") {
+            labelOptions.visibility = if (labelOptions.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        card.addView(labelRow, LinearLayout.LayoutParams(-1, -2))
+        for ((id, face) in listOf("active" to ":)", "inactive" to ":(")) {
+            labelOptions.addView(row(null, face, tr(id), indent = true, current = entry.label == id) {
+                popup.dismiss()
+                if (entry.label != id) {
+                    ProfileDirectory.setLabel(entry.id, id)
+                    Toast.makeText(context, tr(id), Toast.LENGTH_SHORT).show()
+                }
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
+        card.addView(labelOptions, LinearLayout.LayoutParams(-1, -2))
+
+        val info = entry.fcInfo?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
+        val characterLinks = info?.let { characterLinks(it) }.orEmpty()
+        if (characterLinks.isNotEmpty()) {
+            card.addView(row(R.drawable.ic_bookmarks, null, tt("Info del personaje", "Character info")) {
+                popup.dismiss()
+                showCharacterInfo(entry, characterLinks)
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
+        // Mover a carpeta: como el menú contextual del gestor, un separador y una sección plegable (cerrada al abrir)
+        val folderList = ProfileDirectory.folders
+        if (folderList.isNotEmpty()) {
+            card.addView(View(context).apply { setBackgroundColor(c.border) }, LinearLayout.LayoutParams(-1, (1 * dp).toInt()).apply { setMargins(0, px(4), 0, px(4)) })
+            val moveItems = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            for (folder in folderList) {
+                moveItems.addView(row(R.drawable.ic_folder, null, folder.name, current = entry.folderId == folder.id) {
+                    popup.dismiss()
+                    if (entry.folderId != folder.id) {
+                        ProfileDirectory.setFolder(entry.id, folder.id)
+                        Toast.makeText(context, folder.name, Toast.LENGTH_SHORT).show()
+                    }
+                }, LinearLayout.LayoutParams(-1, -2))
+            }
+            val moveScroll = android.widget.ScrollView(context).apply {
+                visibility = View.GONE
+                addView(moveItems)
+            }
+            val moveTitle = tt("Mover a", "Move to").uppercase()
+            val moveHead = TextView(context).apply {
+                text = "▸  $moveTitle"
+                setTextColor(c.muted)
+                textSize = 11f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                letterSpacing = 0.05f
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = px(40)
+                setPadding(px(12), 0, px(12), 0)
+                setBackgroundColor(c.surface)
+                setOnClickListener {
+                    val open = moveScroll.visibility != View.VISIBLE
+                    moveScroll.visibility = if (open) View.VISIBLE else View.GONE
+                    text = "${if (open) "▾" else "▸"}  $moveTitle"
+                }
+            }
+            card.addView(moveHead, LinearLayout.LayoutParams(-1, -2))
+            // Con más de unas cuatro carpetas la lista se recorta y se desplaza, como en el gestor
+            card.addView(moveScroll, LinearLayout.LayoutParams(-1, if (folderList.size > 3) px(176) else -2))
+        }
+        popup.showAsDropDown(anchor, px(24), -anchor.height / 2)
+    }
+
+    /** Redes y enlaces del personaje como pares (texto a mostrar, dirección), en el orden del gestor. */
+    private fun characterLinks(info: org.json.JSONObject): List<Pair<String, String>> {
+        fun strings(key: String) = info.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty().filter { it.isNotEmpty() }
+        val result = mutableListOf<Pair<String, String>>()
+        strings("ig").forEach { result += "ig · $it" to "https://www.instagram.com/$it/" }
+        strings("x").forEach { result += "x · $it" to "https://x.com/$it" }
+        strings("tiktok").forEach { result += "tiktok · $it" to "https://www.tiktok.com/@${it.removePrefix("@")}" }
+        info.optJSONArray("sc")?.let { a ->
+            for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                val url = o.optString("url")
+                if (url.isNotEmpty()) result += "${tt("otros", "others")} · ${o.optString("text").ifEmpty { url }}" to url
+            }
+        }
+        return result
+    }
+
+    private fun showCharacterInfo(entry: ProfileDirectory.Entry, links: List<Pair<String, String>>) {
+        val c = palette
+        val dialog = android.app.Dialog(context)
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = 12 * dp
+                setColor(c.bar)
+                setStroke((1 * dp).toInt(), c.border)
+            }
+        }
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(16), px(12), px(8), px(12))
+        }
+        header.addView(TextView(context).apply {
+            text = "${entry.name.uppercase()} · ${tt("Info del personaje", "Character info")}"
+            setTextColor(c.text)
+            textSize = 14f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(TextView(context).apply {
+            text = "×"
+            setTextColor(c.muted)
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setOnClickListener { dialog.dismiss() }
+        }, LinearLayout.LayoutParams(px(40), px(36)))
+        card.addView(header, LinearLayout.LayoutParams(-1, -2))
+        card.addView(View(context).apply { setBackgroundColor(c.border) }, LinearLayout.LayoutParams(-1, (1 * dp).toInt()))
+
+        val body = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(16), px(14), px(16), px(14))
+        }
+        // Agrupado por red, como en el gestor: "ig · nombre" -> (ig, nombre)
+        val groups = links.groupBy({ it.first.substringBefore(" · ") }, { it })
+        for ((kind, items) in groups) {
+            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(TextView(context).apply {
+                text = kind.uppercase()
+                setTextColor(c.muted)
+                textSize = 11f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding(0, px(6), 0, 0)
+            }, LinearLayout.LayoutParams(px(60), -2))
+            val tags = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            for ((label, url) in items) {
+                tags.addView(TextView(context).apply {
+                    text = label.substringAfter(" · ")
+                    setTextColor(c.text)
+                    textSize = 13f
+                    setPadding(px(12), px(6), px(12), px(6))
+                    background = pill(c.surface, c.border)
+                    setOnClickListener {
+                        if (url.startsWith("http://") || url.startsWith("https://")) {
+                            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                        }
+                    }
+                }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, 0, px(6)) })
+            }
+            row.addView(tags, LinearLayout.LayoutParams(0, -2, 1f))
+            body.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
+        card.addView(android.widget.ScrollView(context).apply { addView(body) }, LinearLayout.LayoutParams(-1, -2))
+
+        dialog.setContentView(card)
+        dialog.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            setLayout((context.resources.displayMetrics.widthPixels * 0.9).toInt().coerceAtMost(px(420)), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        dialog.show()
+    }
+
     private fun addProfileRow(entry: ProfileDirectory.Entry, active: Set<String>, indent: Int) {
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -512,6 +739,8 @@ class ProfilePanel(
             setPadding(px(10), px(6), px(10), px(6))
             background = pill(if (entry.id in active) palette.rowActive else palette.bar)
             setOnClickListener { onOpen(entry.id) }
+            // Pulsación larga: menú del perfil (etiqueta e info del personaje), como el menú contextual del gestor
+            setOnLongClickListener { showProfileMenu(entry, it); true }
         }
         val dot = View(context).apply {
             background = GradientDrawable().apply {

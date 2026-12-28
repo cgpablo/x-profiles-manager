@@ -39,7 +39,6 @@ interface DashboardProps {
   showMailManager?: boolean;
   showCharacterHub?: boolean;
   showDashboard?: boolean;
-  showDirectory?: boolean;
   onGoToCharacterHub?: () => void;
   onGoToPasswordManager?: () => void;
   onGoToMailManager?: () => void;
