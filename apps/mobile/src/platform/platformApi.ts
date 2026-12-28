@@ -125,7 +125,18 @@ export function createMobilePlatformApi(backend: Backend, files: MobileFiles): P
     },
 
     dialog: {
-      openFile: (options) => call(() => files.pickFiles(options?.filters)),
+      // El selector deja el fichero en la caché, que Android puede vaciar: se guarda siempre una copia permanente
+      openFile: (options) =>
+        call(async () => {
+          const picked = await files.pickFiles(options?.filters);
+          return Promise.all(
+            picked.map(async (path) => {
+              const kept = await backend.icons.backup(path);
+              await files.discard(path);
+              return kept;
+            })
+          );
+        }),
       fileToDataUrl: (filePath) => call(() => files.toDataUrl(filePath)),
       saveTextFile: (fileName, text) => call(() => files.saveText(fileName, text)),
     },

@@ -8,7 +8,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { BrowserProfile } from '@xpm/core';
+import type { BrowserProfile, SyncedProfile } from '@xpm/core';
 import type { Item } from './kinds';
 
 export const IMAGES_BUCKET = 'profile-images';
@@ -162,6 +162,32 @@ export class ImageSync {
       this.index.byRemote[remote] ??= imagePath;
     }
     return uploaded;
+  }
+
+  /**
+   * Perfiles cuya imagen ya está en la nube pero cuyo fichero local ya no existe (p. ej. Android vació la caché donde
+   * se guardó al elegirla). Se vuelve a descargar y se devuelve el perfil apuntando a la nueva copia.
+   */
+  async repairMissing(profiles: BrowserProfile[]): Promise<SyncedProfile[]> {
+    const repaired: SyncedProfile[] = [];
+    for (const profile of profiles) {
+      const { imagePath } = profile;
+      if (!imagePath) continue;
+      const remote = this.index.byLocal[imagePath]?.remote ?? this.index.byProfile[profile.id] ?? null;
+      if (!remote) continue;
+      if (await this.local.readImage(imagePath)) continue;
+      const localPath = await this.ensureLocal(remote);
+      if (!localPath || localPath === imagePath) continue;
+      repaired.push({
+        id: profile.id,
+        name: profile.name,
+        color: profile.color,
+        icon: profile.icon,
+        createdAt: profile.createdAt,
+        imagePath: localPath,
+      });
+    }
+    return repaired;
   }
 
   /** Ruta local de una imagen de la nube, descargándola si aún no está en este dispositivo. `null` si no se puede. */

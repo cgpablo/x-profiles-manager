@@ -4,6 +4,7 @@
  */
 
 import { useSyncExternalStore } from 'react';
+import type { AutoUpdateState } from '@xpm/core';
 import { getPlatformAPI } from '../platform';
 import { checkForUpdate } from './updateCheck';
 import type { UpdateInfo } from './updateCheck';
@@ -21,9 +22,11 @@ export interface UpdateState {
   error: string | null;
   /** El aviso de esta versión se ha descartado ("Later") */
   dismissed: boolean;
+  /** Windows instalado con Setup: la app se actualiza sola y este es el estado de su updater. `null` en el resto. */
+  auto: AutoUpdateState | null;
 }
 
-let state: UpdateState = { current: null, update: null, checking: false, checkedAt: null, error: null, dismissed: false };
+let state: UpdateState = { current: null, update: null, checking: false, checkedAt: null, error: null, dismissed: false, auto: null };
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<UpdateState>): void {
@@ -41,6 +44,33 @@ function loadCache(): { at: number; update: UpdateInfo | null; current: string }
 
 const isDismissed = (update: UpdateInfo | null) => !!update && localStorage.getItem(DISMISSED_KEY) === update.version;
 
+const isDismissedVersion = (version?: string) => !!version && localStorage.getItem(DISMISSED_KEY) === version;
+
+function setAuto(auto: AutoUpdateState): void {
+  set({ auto, dismissed: isDismissedVersion(auto.version), checkedAt: auto.phase === 'none' || auto.phase === 'ready' ? Date.now() : state.checkedAt });
+}
+
+let autoSubscribed = false;
+
+/** Estado del updater del proceso principal, si esta instalación se actualiza sola. */
+async function syncAutoUpdate(): Promise<boolean> {
+  const autoUpdate = getPlatformAPI().system.autoUpdate;
+  if (!autoUpdate) return false;
+  const current = await autoUpdate.getState().catch(() => null);
+  if (!current?.enabled) return false;
+  if (!autoSubscribed) {
+    autoSubscribed = true;
+    autoUpdate.onState(setAuto);
+  }
+  setAuto(current);
+  return true;
+}
+
+/** Reinicia la app para instalar la actualización descargada (solo con actualización automática). */
+export function installAutoUpdate(): void {
+  void getPlatformAPI().system.autoUpdate?.install();
+}
+
 /** Comprueba si hay versión nueva. Sin `force`, se reutiliza el último resultado si es reciente. */
 export async function runUpdateCheck(force = false): Promise<void> {
   if (state.checking) return;
@@ -48,6 +78,18 @@ export async function runUpdateCheck(force = false): Promise<void> {
   const info = await api.system.getInfo().catch(() => ({}));
   const current: string | undefined = (info as { appVersion?: string }).appVersion;
   if (!current) return;
+  set({ current });
+
+  // Con actualización automática manda el updater de la app: aquí solo se le pide que mire y se refleja su estado
+  if (await syncAutoUpdate()) {
+    if (force) {
+      set({ checking: true });
+      const result = await getPlatformAPI().system.autoUpdate!.check().catch(() => null);
+      set({ checking: false });
+      if (result) setAuto(result);
+    }
+    return;
+  }
 
   const cached = loadCache();
   if (!force && cached && cached.current === current && Date.now() - cached.at < AUTO_CHECK_MS) {
@@ -68,7 +110,8 @@ export async function runUpdateCheck(force = false): Promise<void> {
 
 /** Descarta el aviso de esta versión: no volverá a salir hasta que haya otra más nueva. */
 export function dismissUpdate(): void {
-  if (state.update) localStorage.setItem(DISMISSED_KEY, state.update.version);
+  const version = state.update?.version ?? state.auto?.version;
+  if (version) localStorage.setItem(DISMISSED_KEY, version);
   set({ dismissed: true });
 }
 

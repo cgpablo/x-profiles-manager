@@ -53,6 +53,11 @@ export class MobileFiles {
     return [await writeCache(`picked/${crypto.randomUUID()}${extOf(file.name)}`, bytes)];
   }
 
+  /** Borra un fichero temporal (el selector lo deja en la caché). */
+  async discard(uri: string): Promise<void> {
+    await Filesystem.deleteFile({ path: uri }).catch(() => {});
+  }
+
   async toDataUrl(path: string): Promise<string> {
     const ext = path.split('.').pop()?.toLowerCase() || '';
     return `data:${MIME[ext] || 'image/jpeg'};base64,${bytesToBase64(await readUri(path))}`;

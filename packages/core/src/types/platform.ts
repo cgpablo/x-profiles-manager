@@ -136,6 +136,15 @@ export interface PlatformAPI {
     selectDirectory: () => Promise<string>;
     /** Desktop: abre la carpeta donde el navegador integrado guarda los datos de los perfiles. */
     openEmbeddedDataDir?: () => Promise<boolean>;
+    /** Desktop: actualización automática (solo activa en Windows con la versión instalada con Setup). */
+    autoUpdate?: {
+      getState: () => Promise<AutoUpdateState>;
+      check: () => Promise<AutoUpdateState>;
+      /** Reinicia la app para instalar la actualización ya descargada. */
+      install: () => Promise<void>;
+      /** Avisa de cada cambio de estado. Devuelve la función para dejar de escuchar. */
+      onState: (callback: (state: AutoUpdateState) => void) => () => void;
+    };
   };
 
   dialog: {
@@ -219,4 +228,16 @@ export interface PlatformAPI {
     update: (id: string, updates: { email?: string; profileIds?: string[] }) => Promise<any>;
     delete: (id: string) => Promise<boolean>;
   };
+}
+
+
+/** Estado de la actualización automática. `enabled: false` si esta instalación no se actualiza sola. */
+export interface AutoUpdateState {
+  enabled: boolean;
+  phase: 'idle' | 'checking' | 'downloading' | 'ready' | 'none' | 'error';
+  /** Versión nueva encontrada */
+  version?: string;
+  /** Progreso de la descarga, 0-100 */
+  percent?: number;
+  error?: string;
 }

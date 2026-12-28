@@ -5,6 +5,7 @@
  * Aquí se queda lo que es propio de Electron: diálogos, shell y acceso a ficheros del backup.
  */
 
+import { checkForAppUpdate, getAutoUpdateState, installAppUpdate } from './autoUpdate';
 import { app, ipcMain, dialog, shell, nativeTheme, BrowserWindow } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -196,6 +197,10 @@ export function setupIpcHandlers(): void {
     hostname: os.hostname(),
     appVersion: app.getVersion(),
   }));
+
+  handle('appUpdate:getState', () => getAutoUpdateState());
+  handle('appUpdate:check', () => checkForAppUpdate());
+  handle('appUpdate:install', () => installAppUpdate());
 
   // ====== AUTH HANDLERS ======
 

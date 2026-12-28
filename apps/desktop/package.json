@@ -1,6 +1,6 @@
 {
   "name": "x-profiles-manager",
-  "version": "4.2.1",
+  "version": "4.2.3",
   "description": "Local profile manager for multiple X (Twitter) accounts",
   "main": "dist/main/index.js",
   "homepage": "./",

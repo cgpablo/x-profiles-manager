@@ -107,6 +107,16 @@ const platformAPI: PlatformAPI = {
       selectFile: () => unwrapResponse(ipcRenderer.invoke('system:selectFile')),
       selectDirectory: () => unwrapResponse(ipcRenderer.invoke('system:selectDirectory')),
       openEmbeddedDataDir: () => unwrapResponse(ipcRenderer.invoke('embedded:openDataDir')),
+      autoUpdate: {
+        getState: () => unwrapResponse(ipcRenderer.invoke('appUpdate:getState')),
+        check: () => unwrapResponse(ipcRenderer.invoke('appUpdate:check')),
+        install: () => unwrapResponse(ipcRenderer.invoke('appUpdate:install')),
+        onState: (callback) => {
+          const listener = (_event: unknown, state: any) => callback(state);
+          ipcRenderer.on('xpm:app-update', listener);
+          return () => ipcRenderer.removeListener('xpm:app-update', listener);
+        },
+      },
     },
      dialog: {
        openFile: (options?) =>

@@ -125,6 +125,7 @@ export class SyncEngine {
   private readonly sb: SupabaseClient = getSupabase();
   private readonly ctx: KindContext;
   private readonly images: ImageSync;
+  private imagesChecked = false;
   private kinds: Kind[];
   private dek: Uint8Array | null;
   /** Elementos de la nube que no se han podido descifrar en el último ciclo */
@@ -345,6 +346,17 @@ export class SyncEngine {
       this.undecryptable = 0;
 
       let snapshot = await snap();
+      // Imágenes que están en la nube pero ya no en este dispositivo: se vuelven a bajar (una vez por sesión)
+      if (!this.imagesChecked) {
+        this.imagesChecked = true;
+        const repaired = await this.images.repairMissing(snapshot.profiles);
+        if (repaired.length > 0) {
+          await this.options.local.applyRemote({ folders: { upsert: [], removeIds: [] }, profiles: { upsert: repaired, removeIds: [] } });
+          this.count('pulled', 'images', repaired.length);
+          this.options.onLocalDataChanged?.();
+          snapshot = await snap();
+        }
+      }
       // Las imágenes nuevas se suben antes que la fila del perfil que las referencia
       this.count('pushed', 'images', await this.images.upload(snapshot.profiles));
       this.detect(snapshot, kinds);

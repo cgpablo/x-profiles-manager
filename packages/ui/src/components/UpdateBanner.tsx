@@ -5,13 +5,13 @@
 
 import { useEffect, useState } from 'react';
 import { getPlatformAPI } from '../platform';
-import { dismissUpdate, runUpdateCheck, useUpdateState } from '../updates/updateStore';
+import { dismissUpdate, installAutoUpdate, runUpdateCheck, useUpdateState } from '../updates/updateStore';
 import './UpdateBanner.css';
 
 const RECHECK_MS = 60 * 60 * 1000;
 
 export default function UpdateBanner() {
-  const { update, dismissed, current } = useUpdateState();
+  const { update, dismissed, current, auto } = useUpdateState();
   const [installing, setInstalling] = useState(false);
   const [percent, setPercent] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
@@ -22,6 +22,38 @@ export default function UpdateBanner() {
     const timer = setInterval(() => void runUpdateCheck(), RECHECK_MS);
     return () => clearInterval(timer);
   }, []);
+
+  // Windows instalado con Setup: la app se actualiza sola, no se lleva a nadie a descargar nada
+  if (auto) {
+    if (dismissed) return null;
+    if (auto.phase === 'downloading') {
+      return (
+        <div className="update-banner" role="status">
+          <span className="update-banner-text">
+            Downloading <strong>RP Buddy {auto.version}</strong>… {auto.percent ?? 0}%
+          </span>
+        </div>
+      );
+    }
+    if (auto.phase === 'ready') {
+      return (
+        <div className="update-banner" role="status">
+          <span className="update-banner-text">
+            <strong>RP Buddy {auto.version}</strong> is ready to install{current ? ` (you have ${current})` : ''}. It will also install when you close the app.
+          </span>
+          <span className="update-banner-actions">
+            <button className="update-banner-btn update-banner-primary" onClick={installAutoUpdate}>
+              Restart now
+            </button>
+            <button className="update-banner-btn" onClick={dismissUpdate} aria-label="Dismiss until the next version">
+              Later
+            </button>
+          </span>
+        </div>
+      );
+    }
+    return null;
+  }
 
   if (!update || dismissed) return null;
 

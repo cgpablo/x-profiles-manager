@@ -12,7 +12,7 @@ import Sidebar from './Sidebar';
 import { LANGUAGES, setLanguage, useT, type Language } from '../i18n';
 import InterfaceSizeSetting from './InterfaceSizeSetting';
 import AccountSection from './AccountSection';
-import { runUpdateCheck, useUpdateState } from '../updates/updateStore';
+import { installAutoUpdate, runUpdateCheck, useUpdateState } from '../updates/updateStore';
 import EncryptionSection from './EncryptionSection';
 import { useAuth } from '../auth/AuthContext';
 import { DATA_SYNCED_EVENT } from '../dataEvents';
@@ -514,13 +514,19 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
             <h3>{t('About')}</h3>
             <div className="info-item">
               <strong>{t('App Version')}</strong>
-              <span>4.2.1</span>
+              <span>4.2.3</span>
             </div>
             <div className="info-item">
               <strong>{t('Updates')}</strong>
               <span>
-                {updates.checking
+                {updates.checking || updates.auto?.phase === 'checking'
                   ? t('Checking…')
+                  : updates.auto?.phase === 'downloading'
+                    ? t('Downloading version {version}… {percent}%', { version: updates.auto.version ?? '', percent: updates.auto.percent ?? 0 })
+                  : updates.auto?.phase === 'ready'
+                    ? t('Version {version} is ready to install', { version: updates.auto.version ?? '' })
+                  : updates.auto?.phase === 'error'
+                    ? t('Could not check')
                   : updates.update
                     ? t('Version {version} is available', { version: updates.update.version })
                     : updates.error
@@ -529,16 +535,22 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
                         ? t('You have the latest version')
                         : '—'}
                 {' '}
-                <button
-                  className="btn-secondary"
-                  style={{ padding: '0.2rem 0.6rem', marginLeft: '0.5rem' }}
-                  disabled={updates.checking}
-                  onClick={() => {
-                    void runUpdateCheck(true);
-                  }}
-                >
-                  {t('Check now')}
-                </button>
+                {updates.auto?.phase === 'ready' ? (
+                  <button className="btn-secondary" style={{ padding: '0.2rem 0.6rem', marginLeft: '0.5rem' }} onClick={installAutoUpdate}>
+                    {t('Restart now')}
+                  </button>
+                ) : (
+                  <button
+                    className="btn-secondary"
+                    style={{ padding: '0.2rem 0.6rem', marginLeft: '0.5rem' }}
+                    disabled={updates.checking || updates.auto?.phase === 'checking' || updates.auto?.phase === 'downloading'}
+                    onClick={() => {
+                      void runUpdateCheck(true);
+                    }}
+                  >
+                    {t('Check now')}
+                  </button>
+                )}
               </span>
             </div>
             {caps.profilesDir && (
