@@ -24,6 +24,7 @@ import ProfileModal from './ProfileModal';
 import CreateFolderModal from './CreateFolderModal';
 import DeleteConfirmModal from './DeleteProfileConfirmModal';
 import BackupSelectionModal, { ExportSelectionOptions } from './BackupSelectionModal';
+import OptionSelect from './OptionSelect';
 import './Settings.css';
 import { inFolder } from '../folderGroups';
 
@@ -877,7 +878,11 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
               </div>
               <small>{t('When disabled, focus button will be hidden')}</small>
             </div>
+            </>
+            )}
 
+            {isAdmin && (
+            <>
             <div className="setting-item">
               <label>{t('Developer Mode')}</label>
               <div className="checkbox-group">
@@ -935,23 +940,23 @@ export default function Settings({ folders, profiles, selectedFolderId, onSelect
             {settings.platformPreferences?.developerMode && (settings.browserMode === 'embedded' || caps.browserView) && (
               <div className="setting-item">
                 <label htmlFor="twitterExtensionSource">{t('Control Panel for Twitter version')}</label>
-                <select
+                <OptionSelect
                   id="twitterExtensionSource"
-                  className="input-field"
                   value={settings.platformPreferences?.twitterExtensionSource === 'fork' ? 'fork' : 'official'}
-                  onChange={(e) => {
+                  options={[
+                    { value: 'official', label: t('Official') },
+                    { value: 'fork', label: t('Fork (with extra fixes)') },
+                  ]}
+                  onChange={(source) => {
                     setSettings({
                       ...settings,
                       platformPreferences: {
                         ...(settings.platformPreferences || {}),
-                        twitterExtensionSource: e.target.value === 'fork' ? 'fork' : 'official',
+                        twitterExtensionSource: source,
                       },
                     });
                   }}
-                >
-                  <option value="official">{t('Official (Chrome Web Store)')}</option>
-                  <option value="fork">{t('Fork (with extra fixes)')}</option>
-                </select>
+                />
                 <small>{t('Applies to profiles opened from now on. Close and reopen a profile to switch its extension.')}</small>
               </div>
             )}

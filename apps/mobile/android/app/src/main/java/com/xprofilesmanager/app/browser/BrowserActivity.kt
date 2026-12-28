@@ -1169,7 +1169,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun optionsTitle(): String {
         val version = ExtensionBridge.extension?.metaData?.version
-        return if (version.isNullOrEmpty()) "" else "v$version"
+        return if (version.isNullOrEmpty()) "" else "v$version" + if (BrowserEngine.usingFork) " (fork)" else ""
     }
 
     /** Busca una versión nueva de la extensión desde el propio panel de sus ajustes. */

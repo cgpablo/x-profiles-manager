@@ -115,7 +115,7 @@ export default {
   'How to focus the browser window on Windows (CDP only available with Chromium engine)': 'Cómo enfocar la ventana del navegador en Windows (CDP solo está disponible con el motor Chromium)',
   'Extensions Manager': 'Gestor de extensiones',
   'Control Panel for Twitter version': 'Versión de Control Panel for Twitter',
-  'Official (Chrome Web Store)': 'Oficial (Chrome Web Store)',
+  'Official': 'Oficial',
   'Fork (with extra fixes)': 'Fork (con correcciones adicionales)',
   'Applies to profiles opened from now on. Close and reopen a profile to switch its extension.': 'Se aplica a los perfiles que abras a partir de ahora. Cierra y vuelve a abrir un perfil para cambiar su extensión.',
   'Auto-open extension store pages on first profile launch when not installed': 'Abrir automáticamente las páginas de la tienda de extensiones en el primer arranque del perfil si no están instaladas',

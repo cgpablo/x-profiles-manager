@@ -36,6 +36,7 @@ object BrowserEngine {
     private var official: WebExtension? = null
     private var fork: WebExtension? = null
     private var useFork = false
+    val usingFork: Boolean get() = useFork
 
     /** `official` o `fork`, como llega de los ajustes. Si cambia, se activa la extensión elegida y se desactiva la otra. */
     fun setTwitterSource(context: Context, source: String?) {
